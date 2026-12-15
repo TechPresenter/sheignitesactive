@@ -1,0 +1,8 @@
+# Media only: never execute scripts from uploads
+<FilesMatch "\.(php|phtml|phar|pl|py|cgi|sh)$">
+Require all denied
+</FilesMatch>
+Options -ExecCGI -Indexes
+
+# Generated image cache is served through media.php only
+RedirectMatch 404 ^.*/uploads/\.cache/.*$

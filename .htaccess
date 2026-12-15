@@ -1,0 +1,64 @@
+# SHE IGNITES ACTIVE & CO
+# /api/*    -> PHP JSON API front controller
+# /admin/*  -> server-rendered PHP admin
+# /uploads  -> static media
+# everything else -> React single-page app in /dist
+Options -Indexes
+DirectoryIndex index.php index.html
+
+<IfModule mod_rewrite.c>
+RewriteEngine On
+
+# One address only: www goes to the bare domain (keeps cookies, carts and search rankings on one host).
+RewriteCond %{HTTP_HOST} ^www\.(.+)$ [NC]
+RewriteRule ^ https://%1%{REQUEST_URI} [R=301,L]
+
+# Force HTTPS in production: uncomment the next three lines once the SSL certificate is installed.
+# RewriteCond %{HTTPS} !=on
+# RewriteCond %{HTTP:X-Forwarded-Proto} !https
+# RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+# API front controller
+RewriteRule ^api/(.*)$ api/index.php [QSA,L]
+
+# Resized, cached images
+RewriteRule ^media/(\d+)/(.+)$ media.php?w=$1&p=$2 [L]
+
+# Leave admin and uploads alone
+RewriteRule ^(admin|uploads)(/|$) - [L]
+
+# Built assets live in /dist
+RewriteCond %{DOCUMENT_ROOT}%{REQUEST_URI} !-f
+RewriteRule ^assets/(.*)$ dist/assets/$1 [L]
+RewriteRule ^sitemap\.xml$ sitemap.php [L]
+RewriteRule ^unsubscribe$ unsubscribe.php [QSA,L]
+RewriteRule ^robots\.txt$ robots.php [L]
+RewriteRule ^favicon\.svg$ dist/favicon.svg [L]
+
+# Block private folders and reference files
+RewriteRule ^(config|includes|database|cron|frontend|node_modules|storage|tools|screenshots|deploy)(/|$) - [F,L]
+RewriteRule \.(docx|sql|md|log)$ - [F,L]
+RewriteRule (^|/)\.git - [F,L]
+
+# SPA fallback
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.php [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+Header set X-Content-Type-Options "nosniff"
+Header set X-Frame-Options "SAMEORIGIN"
+Header set Referrer-Policy "strict-origin-when-cross-origin"
+Header set Permissions-Policy "camera=(), microphone=(self), geolocation=(self), interest-cohort=()"
+Header set X-Permitted-Cross-Domain-Policies "none"
+Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
+Header unset X-Powered-By
+<FilesMatch "\.(js|css|woff2|svg|jpg|jpeg|png|webp)$">
+Header set Cache-Control "public, max-age=2592000"
+</FilesMatch>
+</IfModule>
+
+<IfModule mod_deflate.c>
+AddOutputFilterByType DEFLATE text/html text/css application/javascript application/json image/svg+xml
+</IfModule>

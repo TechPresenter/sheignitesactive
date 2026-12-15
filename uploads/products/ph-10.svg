@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" width="800" height="1000">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5c4150"/><stop offset="1" stop-color="#9fb3a0"/></linearGradient>
+    <radialGradient id="r" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="#ffffff" stop-opacity=".35"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="800" height="1000" fill="url(#g)"/>
+  <rect width="800" height="1000" fill="url(#r)"/>
+  <g fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="3">
+    <path d="M400 230c-70 0-120 50-120 120 0 60 40 90 40 150l-60 240h280l-60-240c0-60 40-90 40-150 0-70-50-120-120-120z"/>
+    <path d="M330 300c20 30 120 30 140 0"/>
+    <path d="M300 740c40-20 160-20 200 0"/>
+  </g>
+  <text x="400" y="880" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="30" letter-spacing="10" fill="#ffffff" fill-opacity=".9">SHE IGNITES</text>
+  <text x="400" y="920" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="16" letter-spacing="6" fill="#ffffff" fill-opacity=".75">Tee · STUDIO IMAGE COMING SOON</text>
+</svg>

@@ -1,0 +1,33 @@
+# Secrets and machine-specific settings
+/config/config.php
+/config/seed-admin.php
+.env
+*.key
+
+# Runtime data: sessions, logs, encryption key, temporary files
+/storage/*
+!/storage/.htaccess
+
+# Customer and shop uploads (kept on the server, not in git)
+/uploads/avatars/
+/uploads/blog/
+/uploads/.cache/
+/uploads/banners/20*
+/uploads/products/20*
+/uploads/reels/20*
+/uploads/categories/20*
+/uploads/brand/logo-previous.jpg
+
+# Builds, packages, screenshots
+/dist/
+/deploy/
+/screenshots/
+/backup*/
+node_modules/
+*.zip
+*.log
+
+# Reference material in the project root
+/*.docx
+/*.png
+/*.jpg
