@@ -97,8 +97,8 @@ foreach ($all as $row) {
 $now = date('Y-m-d H:i:s');
 
 layout_start('Banners', 'banners.php', [
-    'subtitle' => 'Hero slides, the sale band and collection banners on the home page.',
-    'actions' => '<a class="btn btn-primary" href="banners.php?new=1">' . icon('plus', 16) . ' New banner</a>',
+    'subtitle' => 'Finished artwork for the picture sliders on the home page. Switch those sections on in the Designer.',
+    'actions' => '<a class="btn" href="builder.php">' . icon('brush', 16) . ' Open the Designer</a> <a class="btn btn-primary" href="banners.php?new=1">' . icon('plus', 16) . ' New banner</a>',
 ]);
 ?>
 <style>

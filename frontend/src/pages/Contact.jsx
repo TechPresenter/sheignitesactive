@@ -6,6 +6,8 @@ import { isEmail, isPhone, whatsappLink } from '../lib/format'
 import { useTitle } from '../lib/hooks'
 import { useStore } from '../context/StoreContext'
 import { useAuth } from '../context/AuthContext'
+import PageBlocks from '../builder/PageBlocks'
+import { v } from '../builder/lib'
 import { t } from '../i18n'
 
 const SUBJECTS = ['Order or delivery', 'Sizing and fit', 'Returns and exchanges', 'Payment', 'Wholesale or collaboration', 'Something else']
@@ -49,11 +51,11 @@ export default function Contact() {
   ].filter(Boolean)
 
   return (
-    <div className="bg-soft pb-12">
-      <PageHeader title={t('Contact us')} text={t('Questions about sizing, an order or a collaboration? Send us a note and we will reply within one business day.')} crumbs={[{ label: t('Home'), to: '/' }, { label: t('Contact') }]} />
-      <div className="container-x pt-4">
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_23rem]">
-          <Card className="p-5 md:p-7" aria-label={t('Contact form')}>
+    <PageBlocks page="contact" native={{
+      contact_head: (c) => <PageHeader title={v(c, 'title')} text={v(c, 'text')} crumbs={[{ label: t('Home'), to: '/' }, { label: t('Contact') }]} />,
+      contact_main: (c) => <div className="bg-soft pb-12 pt-4"><div className="container-x">
+        <div className={`grid grid-cols-1 gap-5 ${c.side === 'hide' ? 'mx-auto max-w-3xl' : c.side === 'left' ? 'lg:grid-cols-[23rem_1fr] lg:[&>:first-child]:order-2' : 'lg:grid-cols-[1fr_23rem]'}`}>
+          <Card className="bx-card p-5 md:p-7" aria-label={t('Contact form')}>
             {done ? (
               <div className="animate-fade-up py-8 text-center">
                 <span className="success-ring mx-auto grid h-16 w-16 place-items-center rounded-full bg-ok text-white">
@@ -65,7 +67,7 @@ export default function Contact() {
               </div>
             ) : (
               <form onSubmit={submit} noValidate className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <h2 className="text-base font-bold sm:col-span-2">{t('Send us a message')}</h2>
+                <h2 className="text-base font-bold sm:col-span-2">{v(c, 'form_title')}</h2>
                 <Field label={t('Your name')} error={errors.name}><input name="name" className={`field ${errors.name ? 'err' : ''}`} value={f.name} onChange={set('name')} autoComplete="name" /></Field>
                 <Field label={t('Email address')} error={errors.email}><input type="email" name="email" className={`field ${errors.email ? 'err' : ''}`} value={f.email} onChange={set('email')} autoComplete="email" inputMode="email" /></Field>
                 <Field label={t('Mobile number (optional)')} error={errors.phone}><input type="tel" name="tel" className={`field ${errors.phone ? 'err' : ''}`} value={f.phone} onChange={set('phone')} inputMode="numeric" maxLength={14} autoComplete="tel-national" /></Field>
@@ -78,12 +80,12 @@ export default function Contact() {
                 </Field>
                 <Field label={t('Message')} error={errors.message} className="sm:col-span-2"><textarea className={`field min-h-36 ${errors.message ? 'err' : ''}`} value={f.message} onChange={set('message')} maxLength={4000} placeholder={t('How can we help?')} /></Field>
                 {errors.form && <Notice type="error" className="sm:col-span-2">{errors.form}</Notice>}
-                <div className="sm:col-span-2"><Button type="submit" loading={busy} className="!h-12 px-8">{t('Send message')}<Icon name="send" className="h-4 w-4" /></Button></div>
+                <div className="sm:col-span-2"><Button type="submit" loading={busy} className="!h-12 px-8">{v(c, 'button') || t('Send message')}<Icon name="send" className="h-4 w-4" /></Button></div>
               </form>
             )}
           </Card>
 
-          <aside className="space-y-3" aria-label={t('Contact details')}>
+          {c.side !== 'hide' && <aside className="space-y-3" aria-label={t('Contact details')}>
             {cards.map(([icon, title, text, href, tone]) => (
               <a key={title} href={href} target={href.startsWith('http') ? '_blank' : undefined} rel="noopener noreferrer" className="lift group flex items-center gap-3.5 rounded-2xl border border-line bg-surface p-4">
                 <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full bg-tile ${tone}`}><Icon name={icon} /></span>
@@ -102,11 +104,11 @@ export default function Contact() {
             )}
             <div className="flex items-start gap-3 rounded-2xl bg-surface p-4 ring-1 ring-line">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-tile text-brand"><Icon name="clock" /></span>
-              <p className="text-sm text-ink-soft"><strong className="block font-semibold text-ink">{t('Support hours')}</strong>{hours}{t('. We reply to every message within one business day.')}</p>
+              <p className="text-sm text-ink-soft"><strong className="block font-semibold text-ink">{t('Support hours')}</strong>{hours}{v(c, 'hours_note')}</p>
             </div>
-          </aside>
+          </aside>}
         </div>
-      </div>
-    </div>
+      </div></div>,
+    }} />
   )
 }

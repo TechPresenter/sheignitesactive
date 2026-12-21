@@ -24,4 +24,5 @@ if (!$seedOnly) {
 }
 $pdo = null;
 require __DIR__ . '/seed.php';
+Upgrade::run();     // defaults, policy dates and the version mark a live site gets on the first admin visit
 echo "Done.\n";

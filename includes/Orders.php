@@ -41,7 +41,7 @@ final class Orders
             'name' => $o['name'], 'email' => $o['email'], 'phone' => $o['phone'],
             'address' => ['address1' => $o['address1'], 'address2' => $o['address2'], 'landmark' => $o['landmark'], 'city' => $o['city'], 'state' => $o['state'], 'pincode' => $o['pincode']],
             'subtotal' => (float) $o['subtotal'], 'discount' => (float) $o['discount'], 'coupon_code' => $o['coupon_code'],
-            'shipping_fee' => (float) $o['shipping_fee'], 'cod_fee' => (float) $o['cod_fee'], 'tax' => (float) $o['tax'], 'total' => (float) $o['total'],
+            'shipping_fee' => (float) $o['shipping_fee'], 'cod_fee' => (float) $o['cod_fee'], 'express_fee' => (float) ($o['express_fee'] ?? 0), 'handling_fee' => (float) ($o['handling_fee'] ?? 0), 'tax' => (float) $o['tax'], 'total' => (float) $o['total'],
             'courier' => $o['courier'], 'tracking_no' => $o['tracking_no'], 'tracking_url' => $o['tracking_url'],
             'invoice_no' => $o['invoice_no'], 'customer_note' => $o['customer_note'],
             'created_at' => $o['created_at'], 'paid_at' => $o['paid_at'], 'shipped_at' => $o['shipped_at'], 'delivered_at' => $o['delivered_at'], 'cancelled_at' => $o['cancelled_at'],
@@ -49,13 +49,29 @@ final class Orders
             'can_pay' => $o['payment_method'] === 'online' && $o['payment_status'] === 'pending' && $o['status'] === 'placed',
             'items' => $items,
             'timeline' => $timeline,
+        ] + (Upgrade::ready() ? self::afterSales($o) : []);
+    }
+
+    /** Returns, refunds and credit notes of an order, as the customer sees them. */
+    private static function afterSales(array $o): array
+    {
+        $until = Returns::deadline($o);
+        return [
+            'can_return' => Returns::blocked($o) === null, 'return_until' => $o['status'] === 'delivered' ? $until : null,
+            'returns' => Returns::publicList((int) $o['id']),
+            'refunds' => array_map(fn($r) => [
+                'refund_no' => $r['refund_no'], 'amount' => (float) $r['amount'], 'status' => $r['status'] === 'failed' ? 'pending' : $r['status'], 'method' => Refunds::METHODS[$r['method']],
+                'reference' => $r['status'] === 'done' ? $r['gateway_ref'] : null, 'created_at' => $r['created_at'], 'done_at' => $r['done_at'],
+            ], db_all('SELECT * FROM refunds WHERE order_id = ? ORDER BY id DESC', [$o['id']])),
+            'credit_notes' => array_map(fn($n) => ['id' => (int) $n['id'], 'note_no' => $n['note_no'], 'total' => (float) $n['total'], 'created_at' => $n['created_at']], db_all('SELECT id, note_no, total, created_at FROM credit_notes WHERE order_id = ? ORDER BY id', [$o['id']])),
+            'refund_days' => (string) Settings::get('refund_days', '5–7'),
         ];
     }
 
     /** Mark an online order paid. Idempotent. */
     public static function markPaid(array $o, string $gateway, ?string $paymentId, array $raw = []): void
     {
-        if ($o['payment_status'] === 'paid') {
+        if (in_array($o['payment_status'], ['paid', 'refunded'], true)) {
             return;
         }
         db()->beginTransaction();
@@ -80,6 +96,10 @@ final class Orders
             throw $e;
         }
         $fresh = self::find($o['order_no']);
+        if ($fresh['status'] === 'cancelled') {       // the money arrived after the order was cancelled: it is owed back
+            Refunds::forCancelled($fresh);
+            return;
+        }
         Automation::trigger('order_confirmed', ['order' => $fresh]);
         self::notifyStore($fresh);
     }
@@ -112,6 +132,7 @@ final class Orders
                         dbq('UPDATE products SET sold = GREATEST(sold - ?, 0) WHERE id = ?', [$it['qty'], $it['product_id']]);
                     }
                 }
+                Refunds::forCancelled(self::find($o['order_no']));     // waits in Refunds until an admin pays it
             }
             db()->commit();
         } catch (Throwable $e) {

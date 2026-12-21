@@ -79,6 +79,7 @@ function Orders() {
             <div>
               <p className="text-base font-bold tracking-wide text-ink">{o.order_no}</p>
               <p className="text-xs text-muted">{formatDate(o.created_at)} · {t(PAYMENT_LABEL[o.payment_status] || o.payment_status)}</p>
+              {o.return_status && <p className="text-xs font-semibold text-ink-soft">{o.return_status.type === 'exchange' ? t('Exchange requested') : t('Return requested')}</p>}
             </div>
             <div className="flex items-center gap-3"><StatusBadge status={o.status} /><span className="text-base font-bold text-ink">{money(o.total)}</span></div>
           </div>
@@ -89,6 +90,7 @@ function Orders() {
             <p className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug text-ink-soft sm:line-clamp-1">{(o.items || []).map((it) => `${it.name}${it.qty > 1 ? ' × ' + it.qty : ''}`).join(', ')}</p>
             <Link to={`/order/${o.order_no}`} className="group inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-brand px-4 text-sm font-bold text-brand transition-colors hover:bg-brand hover:text-white">{t('View')}<Icon name="arrow-right" className="nudge h-4 w-4" /></Link>
           </div>
+          {o.can_return && <Link to={`/order/${o.order_no}`} className="mt-3 inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-brand hover:underline"><Icon name="refresh" className="h-4 w-4" />{t('Return or exchange')}</Link>}
           {o.tracking_no && <p className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3 text-xs text-muted"><Icon name="truck" className="h-4 w-4 text-brand" />{o.courier} · {o.tracking_no}{o.tracking_url && <a href={o.tracking_url} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand hover:underline">{t('Track shipment')}</a>}</p>}
         </li>
       ))}

@@ -3,94 +3,20 @@ declare(strict_types=1);
 require __DIR__ . '/includes/init.php';
 $me = require_admin('storefront');
 
-$tab = in_array(get('tab'), ['sections', 'content', 'theme', 'brand'], true) ? get('tab') : 'sections';
+$tab = in_array(get('tab'), ['design', 'brand'], true) ? get('tab') : 'design';
 $base = rtrim((string) cfg('app.base_path', '/'), '/') . '/';
 
 if (is_post()) {
     $action = (string) post('action');
 
-    if ($action === 'sections') {
-        $out = [];
-        foreach ((array) ($_POST['keys'] ?? []) as $key) {
-            if (isset(Storefront::SECTIONS[$key]) && !isset($out[$key])) {
-                $out[$key] = ['key' => $key, 'enabled' => isset($_POST['enabled'][$key])];
-            }
+    if ($action === 'style') {
+        $style = (string) post('style');
+        if (isset(Storefront::STYLES[$style])) {
+            Settings::set('storefront_style', $style);
+            audit('storefront_style_updated', 'settings', $style);
+            flash('The storefront now uses the ' . Storefront::STYLES[$style][0] . ' design.');
         }
-        Settings::set('home_sections', json_encode(array_values($out)));
-        audit('home_sections_updated', 'settings');
-        flash('Home page layout saved.');
-        redirect('customize.php?tab=sections');
-    }
-    if ($action === 'sections_reset') {
-        Settings::set('home_sections', '');
-        audit('home_sections_reset', 'settings');
-        flash('Home page layout reset to the default order.');
-        redirect('customize.php?tab=sections');
-    }
-    if ($action === 'content') {
-        $clean = fn($v, int $max = 400): string => mb_substr(trim((string) $v), 0, $max);
-        $pairs = function (string $a, string $b, int $limit) use ($clean): array {
-            $rows = [];
-            $as = (array) ($_POST[$a] ?? []);
-            $bs = (array) ($_POST[$b] ?? []);
-            foreach ($as as $i => $va) {
-                $va = $clean($va, 120);
-                $vb = $clean($bs[$i] ?? '', 400);
-                if ($va !== '' || $vb !== '') {
-                    $rows[] = [$va, $vb];
-                }
-            }
-            return array_slice($rows, 0, $limit);
-        };
-        $content = [
-            'ticker' => array_slice(array_values(array_filter(array_map(fn($l) => $clean($l, 120), explode("\n", (string) ($_POST['ticker'] ?? ''))), fn($l) => $l !== '')), 0, 12),
-            'brand' => [
-                'eyebrow' => $clean(post('brand_eyebrow'), 120), 'title' => $clean(post('brand_title'), 160), 'text' => $clean(post('brand_text'), 600),
-                'stats' => array_map(fn($r) => ['value' => $r[0], 'label' => $r[1]], $pairs('stat_value', 'stat_label', 4)),
-            ],
-            'fabric' => [
-                'title' => $clean(post('fabric_title'), 160), 'text' => $clean(post('fabric_text'), 600),
-                'items' => array_map(fn($r) => ['name' => $r[0], 'desc' => $r[1]], $pairs('fabric_name', 'fabric_desc', 8)),
-            ],
-            'trending_searches' => array_slice(array_values(array_filter(array_map(fn($l) => $clean($l, 60), explode("\n", (string) ($_POST['trending_searches'] ?? ''))), fn($l) => $l !== '')), 0, 10),
-            'activities' => array_map(fn($r) => ['title' => $r[0], 'text' => $r[1]], $pairs('activity_title', 'activity_text', 4)),
-            'highlights' => array_map(fn($r) => ['title' => $r[0], 'text' => $r[1]], $pairs('highlight_title', 'highlight_text', 4)),
-            'journey' => array_map(fn($r) => ['label' => 'Step ' . str_pad((string) ($r[2] + 1), 2, '0', STR_PAD_LEFT), 'title' => $r[0], 'text' => $r[1]], array_map(fn($r, $i) => [$r[0], $r[1], $i], $j = $pairs('journey_title', 'journey_text', 6), array_keys($j))),
-            'why' => array_map(fn($r) => ['title' => $r[0], 'text' => $r[1]], $pairs('why_title', 'why_text', 6)),
-            'reach' => [
-                'title' => $clean(post('reach_title'), 160), 'text' => $clean(post('reach_text'), 400),
-                'stats' => array_map(fn($r) => ['value' => $r[0], 'label' => $r[1]], $pairs('reach_value', 'reach_label', 4)),
-            ],
-            'process' => array_map(fn($r) => ['title' => $r[0], 'desc' => $r[1]], $pairs('process_title', 'process_desc', 7)),
-            'about' => ['title' => $clean(post('about_title'), 160), 'text' => $clean(post('about_body'), 1500)],
-        ];
-        Settings::set('home_content', json_encode($content, JSON_UNESCAPED_UNICODE));
-        audit('home_content_updated', 'settings');
-        flash('Home page content saved.');
-        redirect('customize.php?tab=content');
-    }
-    if ($action === 'content_reset') {
-        Settings::set('home_content', '');
-        audit('home_content_reset', 'settings');
-        flash('Home page content reset to the built-in copy.');
-        redirect('customize.php?tab=content');
-    }
-    if ($action === 'theme') {
-        foreach (['theme_accent' => '#ca2329', 'theme_accent_dark' => '#a81f21'] as $k => $default) {
-            $v = (string) post($k);
-            Settings::set($k, preg_match('/^#[0-9a-fA-F]{6}$/', $v) ? strtolower($v) : $default);
-        }
-        Settings::set('announcement_text', mb_substr((string) post('announcement_text'), 0, 240));
-        Settings::set('announcement_text_hi', mb_substr((string) post('announcement_text_hi'), 0, 240));
-        audit('theme_updated', 'settings');
-        flash('Theme saved.');
-        redirect('customize.php?tab=theme');
-    }
-    if ($action === 'theme_reset') {
-        Settings::set('theme_accent', '#ca2329');
-        Settings::set('theme_accent_dark', '#a81f21');
-        flash('Brand colours restored.');
-        redirect('customize.php?tab=theme');
+        redirect('customize.php?tab=design');
     }
     if ($action === 'brand') {
         foreach (['instagram_url', 'facebook_url', 'youtube_url', 'x_url', 'pinterest_url', 'linkedin_url', 'threads_url', 'telegram_url', 'snapchat_url'] as $k) {
@@ -142,222 +68,42 @@ if (is_post()) {
 }
 
 layout_start('Customize', 'customize.php', [
-    'subtitle' => 'Arrange the home page, edit its copy and set the brand colours. Changes show on the storefront straight away.',
-    'actions' => '<a class="btn" href="' . e($base) . '" target="_blank">' . icon('external', 16) . ' Preview storefront</a>',
+    'subtitle' => 'Choose the overall design and keep the logo and social profiles up to date. Changes show on the storefront straight away.',
+    'actions' => '<a class="btn" href="' . e($base) . '" target="_blank">' . icon('external', 16) . ' Preview storefront</a> <a class="btn btn-primary" href="builder.php">' . icon('brush', 16) . ' Open the Designer</a>',
 ]);
-echo tabs(['sections' => 'Home sections', 'content' => 'Content', 'theme' => 'Theme', 'brand' => 'Brand & social'], $tab);
+echo tabs(['design' => 'Design', 'brand' => 'Brand & social'], $tab);
 
-if ($tab === 'sections'):
-    $sections = Storefront::sections();
-    $hints = [
-        'hero' => 'Slides from Banners → Hero slider', 'ticker' => 'Chips from Content → Brand strip lines', 'new_arrivals' => 'Products marked "New arrival"',
-        'brand_band' => 'Copy from Content → Brand story', 'categories' => 'Categories set to show on home', 'sale' => 'Banner from Banners → Sale banner',
-        'coupons' => 'Coupons marked "Show on site"', 'collections' => 'Banners → Collection banners', 'series' => 'One grid per product series',
-        'best_sellers' => 'Products marked "Best seller"', 'fabric' => 'Copy from Content → Fabric', 'process' => 'Copy from Content → How it works',
-        'testimonials' => 'Approved 4 and 5 star reviews', 'about' => 'Copy from Content → About', 'newsletter' => 'Email sign-up form',
-        'offers' => 'Built from coupons, shipping and COD settings', 'category_deals' => 'Lowest price and best discount per category', 'trending' => 'Featured products', 'activities' => 'Copy from Content → Shop by activity',
-        'more' => 'Products not shown higher on the page', 'shop_all' => 'Latest products with a Shop all button',
-        'journey' => 'Copy from Content → Development steps', 'why' => 'Copy from Content → Six reasons', 'reach' => 'Copy from Content → Delivering across India',
+if ($tab === 'design'):
+    $style = Storefront::style();
+    $looks = [
+        'studio' => '<rect width="240" height="150" fill="#f3f4f6"/><rect width="240" height="8" fill="#111"/><rect y="8" width="240" height="20" fill="#fff"/><rect x="24" y="14" width="34" height="8" rx="2" fill="#ca2329"/><rect x="84" y="13" width="72" height="10" rx="1" fill="#fff" stroke="#ca2329" stroke-width="1.5"/><rect x="138" y="13" width="18" height="10" fill="#ca2329"/><circle cx="194" cy="18" r="3" fill="#bbb"/><circle cx="206" cy="18" r="3" fill="#bbb"/><rect x="20" y="29" width="200" height="11" fill="#fff"/><rect x="26" y="33" width="20" height="3" fill="#333"/><rect x="24" y="38" width="24" height="2" fill="#ca2329"/><rect x="54" y="33" width="20" height="3" fill="#bbb"/><rect x="82" y="33" width="20" height="3" fill="#bbb"/><rect x="110" y="33" width="20" height="3" fill="#bbb"/><rect x="20" y="40" width="200" height="58" fill="#151515"/><rect x="130" y="40" width="90" height="58" fill="#c9c6c5"/><rect x="30" y="56" width="70" height="9" fill="#fff"/><rect x="30" y="74" width="34" height="9" fill="#ca2329"/><rect x="20" y="98" width="200" height="52" fill="#fff"/><rect x="28" y="106" width="42" height="44" fill="#ddd"/><rect x="75" y="106" width="42" height="44" fill="#ddd"/><rect x="122" y="106" width="42" height="44" fill="#ddd"/><rect x="169" y="106" width="42" height="44" fill="#ddd"/>',
+        'market' => '<rect width="240" height="150" fill="#fff"/><rect width="240" height="8" fill="#ca2329"/><rect x="12" y="14" width="46" height="8" rx="4" fill="#ca2329"/><rect x="70" y="16" width="90" height="4" rx="2" fill="#ccc"/><circle cx="210" cy="18" r="4" fill="#bbb"/><circle cx="224" cy="18" r="4" fill="#bbb"/><rect x="0" y="28" width="240" height="44" fill="#f2dfd6"/><rect x="12" y="80" width="68" height="28" rx="5" fill="#eee"/><rect x="86" y="80" width="68" height="28" rx="5" fill="#eee"/><rect x="160" y="80" width="68" height="28" rx="5" fill="#eee"/><rect x="12" y="116" width="40" height="34" rx="5" fill="#ddd"/><rect x="56" y="116" width="40" height="34" rx="5" fill="#ddd"/><rect x="100" y="116" width="40" height="34" rx="5" fill="#ddd"/><rect x="144" y="116" width="40" height="34" rx="5" fill="#ddd"/><rect x="188" y="116" width="40" height="34" rx="5" fill="#ddd"/>',
     ];
 ?>
-<div class="grid g-2-1">
-  <form method="post" class="card">
-    <?= csrf_field() ?><input type="hidden" name="action" value="sections">
-    <div class="card-head"><div><h3>Home page sections</h3><p>Use the arrows to reorder. Switch a section off to hide it without losing its content.</p></div></div>
-    <ul class="list sortable" style="margin:0">
-      <?php foreach ($sections as $s): ?>
-        <li>
-          <span class="grip"><button type="button" data-move="up" aria-label="Move up"><?= icon('up', 12) ?></button><button type="button" data-move="down" aria-label="Move down"><?= icon('down', 12) ?></button></span>
-          <input type="hidden" name="keys[]" value="<?= e($s['key']) ?>">
-          <span style="flex:1"><b><?= e($s['label']) ?></b><br><small class="muted"><?= e($hints[$s['key']] ?? '') ?></small></span>
-          <label class="switch" title="Show this section"><input type="checkbox" name="enabled[<?= e($s['key']) ?>]" value="1"<?= $s['enabled'] ? ' checked' : '' ?> aria-label="Show <?= e($s['label']) ?>"><i></i></label>
-        </li>
-      <?php endforeach; ?>
-    </ul>
-    <div class="form-actions"><button class="btn btn-primary">Save layout</button></div>
-  </form>
-  <div class="stack">
-    <div class="card">
-      <div class="card-head"><h3>Where the content comes from</h3></div>
-      <ul class="list">
-        <li><span>Hero, sale and collection banners</span><a class="btn btn-sm" href="banners.php">Banners</a></li>
-        <li><span>Ticker, brand story, fabric, steps, about</span><a class="btn btn-sm" href="customize.php?tab=content">Content</a></li>
-        <li><span>Product grids and carousels</span><a class="btn btn-sm" href="products.php">Products</a></li>
-        <li><span>Coupon tickets</span><a class="btn btn-sm" href="coupons.php">Coupons</a></li>
-        <li><span>Customer reviews</span><a class="btn btn-sm" href="reviews.php">Reviews</a></li>
-      </ul>
-    </div>
-    <form method="post" class="card" data-confirm="Reset the home page to the default order with every section visible?">
-      <?= csrf_field() ?><input type="hidden" name="action" value="sections_reset">
-      <div class="split"><div><h3>Default layout</h3><p class="muted" style="margin:4px 0 0">Restore the original order and show all sections.</p></div><button class="btn btn-sm">Reset</button></div>
-    </form>
-  </div>
-</div>
-
-<?php elseif ($tab === 'content'):
-    $c = Storefront::content();
-    $stats = array_pad(array_values((array) ($c['brand']['stats'] ?? [])), 4, ['value' => '', 'label' => '']);
-?>
-<style>.repeat-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 36px; gap: 10px; margin-bottom: 8px; align-items: start; } .repeat-row textarea { min-height: 40px; height: 40px; }</style>
-<form method="post">
-  <?= csrf_field() ?><input type="hidden" name="action" value="content">
-  <div class="grid g2">
-    <div class="card">
-      <div class="card-head"><div><h3>Ticker strip</h3><p>Short lines that scroll under the hero.</p></div></div>
-      <?= textarea_field('ticker', 'Lines', implode("\n", (array) $c['ticker']), ['rows' => 7, 'help' => 'One line each, up to 12. Keep them under 50 characters.']) ?>
-    </div>
-    <div class="card">
-      <div class="card-head"><div><h3>About the brand</h3><p>The closing block on the home page.</p></div></div>
-      <?= field('about_title', 'Heading', $c['about']['title'] ?? '') ?>
-      <div class="mt"><?= textarea_field('about_body', 'Text', $c['about']['text'] ?? '', ['rows' => 5]) ?></div>
-    </div>
-  </div>
-
-  <div class="card mt">
-    <div class="card-head"><div><h3>Brand story band</h3><p>The dark band with four headline numbers.</p></div></div>
-    <div class="form-grid">
-      <?= field('brand_eyebrow', 'Eyebrow', $c['brand']['eyebrow'] ?? '') ?>
-      <?= field('brand_title', 'Heading', $c['brand']['title'] ?? '') ?>
-      <?= textarea_field('brand_text', 'Text', $c['brand']['text'] ?? '', ['rows' => 3, 'class' => 'span-all']) ?>
-    </div>
-    <div class="form-grid c4 mt">
-      <?php foreach (array_slice($stats, 0, 4) as $i => $st): ?>
-        <div>
-          <label class="field"><span>Stat <?= $i + 1 ?> · value</span><input type="text" name="stat_value[]" value="<?= e((string) ($st['value'] ?? '')) ?>" placeholder="4-way" maxlength="20"></label>
-          <label class="field" style="margin-top:8px"><span>Label</span><input type="text" name="stat_label[]" value="<?= e((string) ($st['label'] ?? '')) ?>" placeholder="Stretch fabric" maxlength="40"></label>
-        </div>
-      <?php endforeach; ?>
-    </div>
-  </div>
-
-  <div class="grid g2 mt">
-    <div class="card">
-      <div class="card-head"><div><h3>Fabric and technology</h3><p>What makes the fabrics special.</p></div></div>
-      <?= field('fabric_title', 'Heading', $c['fabric']['title'] ?? '') ?>
-      <div class="mt"><?= textarea_field('fabric_text', 'Intro', $c['fabric']['text'] ?? '', ['rows' => 2]) ?></div>
-      <label class="field mt"><span>Fabrics (name and one-line description)</span></label>
-      <div id="fabricRows">
-        <?php foreach ((array) ($c['fabric']['items'] ?? []) as $it): ?>
-          <div class="repeat-row"><input type="text" name="fabric_name[]" value="<?= e((string) ($it['name'] ?? '')) ?>" placeholder="Name" aria-label="Fabric name"><textarea name="fabric_desc[]" placeholder="Description" aria-label="Fabric description"><?= e((string) ($it['desc'] ?? '')) ?></textarea><button type="button" class="icon-btn" data-remove-row aria-label="Remove"><?= icon('trash', 16) ?></button></div>
-        <?php endforeach; ?>
-      </div>
-      <button type="button" class="btn btn-sm" data-add-row="tplFabric" data-target="#fabricRows"><?= icon('plus', 14) ?> Add fabric</button>
-    </div>
-    <div class="card">
-      <div class="card-head"><div><h3>How it works</h3><p>The steps from choosing a size to exchange.</p></div></div>
-      <label class="field"><span>Steps (title and description)</span></label>
-      <div id="processRows">
-        <?php foreach ((array) $c['process'] as $it): ?>
-          <div class="repeat-row"><input type="text" name="process_title[]" value="<?= e((string) ($it['title'] ?? '')) ?>" placeholder="Title" aria-label="Step title"><textarea name="process_desc[]" placeholder="Description" aria-label="Step description"><?= e((string) ($it['desc'] ?? '')) ?></textarea><button type="button" class="icon-btn" data-remove-row aria-label="Remove"><?= icon('trash', 16) ?></button></div>
-        <?php endforeach; ?>
-      </div>
-      <button type="button" class="btn btn-sm" data-add-row="tplProcess" data-target="#processRows"><?= icon('plus', 14) ?> Add step</button>
-    </div>
-    <div class="card">
-      <div class="card-head"><div><h3>Search: trending terms</h3><p>Shown when a shopper clicks the search box, and as popular links in the footer.</p></div></div>
-      <?= textarea_field('trending_searches', 'One term per line (up to 10)', implode("\n", (array) ($c['trending_searches'] ?? [])), ['rows' => 6]) ?>
-    </div>
-    <div class="card">
-      <div class="card-head"><div><h3>Shop by activity</h3><p>Four tiles. Each title is also used as the search term it links to.</p></div></div>
-      <div id="activityRows">
-        <?php foreach ((array) ($c['activities'] ?? []) as $it): ?>
-          <div class="repeat-row"><input type="text" name="activity_title[]" value="<?= e((string) ($it['title'] ?? '')) ?>" placeholder="Yoga" aria-label="Activity"><textarea name="activity_text[]" placeholder="One short line" aria-label="Line"><?= e((string) ($it['text'] ?? '')) ?></textarea><button type="button" class="icon-btn" data-remove-row aria-label="Remove"><?= icon('trash', 16) ?></button></div>
-        <?php endforeach; ?>
-      </div>
-      <button type="button" class="btn btn-sm" data-add-row="tplActivity" data-target="#activityRows"><?= icon('plus', 14) ?> Add activity</button>
-    </div>
-    <div class="card">
-      <div class="card-head"><div><h3>Highlights bar</h3><p>Four short items in the white bar under the brand band.</p></div></div>
-      <div id="highlightRows">
-        <?php foreach ((array) ($c['highlights'] ?? []) as $it): ?>
-          <div class="repeat-row"><input type="text" name="highlight_title[]" value="<?= e((string) ($it['title'] ?? '')) ?>" placeholder="Title" aria-label="Title"><textarea name="highlight_text[]" placeholder="Text" aria-label="Text"><?= e((string) ($it['text'] ?? '')) ?></textarea><button type="button" class="icon-btn" data-remove-row aria-label="Remove"><?= icon('trash', 16) ?></button></div>
-        <?php endforeach; ?>
-      </div>
-      <button type="button" class="btn btn-sm" data-add-row="tplHighlight" data-target="#highlightRows"><?= icon('plus', 14) ?> Add item</button>
-    </div>
-    <div class="card">
-      <div class="card-head"><div><h3>Development steps</h3><p>How every piece is made. Up to six steps on the dark timeline.</p></div></div>
-      <div id="journeyRows">
-        <?php foreach ((array) ($c['journey'] ?? []) as $it): ?>
-          <div class="repeat-row"><input type="text" name="journey_title[]" value="<?= e((string) ($it['title'] ?? '')) ?>" placeholder="Title" aria-label="Title"><textarea name="journey_text[]" placeholder="Text" aria-label="Text"><?= e((string) ($it['text'] ?? '')) ?></textarea><button type="button" class="icon-btn" data-remove-row aria-label="Remove"><?= icon('trash', 16) ?></button></div>
-        <?php endforeach; ?>
-      </div>
-      <button type="button" class="btn btn-sm" data-add-row="tplJourney" data-target="#journeyRows"><?= icon('plus', 14) ?> Add step</button>
-    </div>
-    <div class="card">
-      <div class="card-head"><div><h3>Six reasons</h3><p>The numbered 01–06 cards. Keep titles short.</p></div></div>
-      <div id="whyRows">
-        <?php foreach ((array) ($c['why'] ?? []) as $it): ?>
-          <div class="repeat-row"><input type="text" name="why_title[]" value="<?= e((string) ($it['title'] ?? '')) ?>" placeholder="Title" aria-label="Title"><textarea name="why_text[]" placeholder="Text" aria-label="Text"><?= e((string) ($it['text'] ?? '')) ?></textarea><button type="button" class="icon-btn" data-remove-row aria-label="Remove"><?= icon('trash', 16) ?></button></div>
-        <?php endforeach; ?>
-      </div>
-      <button type="button" class="btn btn-sm" data-add-row="tplWhy" data-target="#whyRows"><?= icon('plus', 14) ?> Add reason</button>
-    </div>
-    <div class="card">
-      <div class="card-head"><div><h3>Delivering across India</h3><p>Heading and four figures. Only state numbers you can stand behind.</p></div></div>
-      <?= field('reach_title', 'Heading', $c['reach']['title'] ?? '') ?>
-      <div class="mt"><?= textarea_field('reach_text', 'Line under the heading', $c['reach']['text'] ?? '', ['rows' => 2]) ?></div>
-      <div class="form-grid c4 mt">
-        <?php for ($i = 0; $i < 4; $i++): $st = $c['reach']['stats'][$i] ?? []; ?>
-          <div><label class="field"><span>Figure <?= $i + 1 ?></span><input type="text" name="reach_value[]" value="<?= e((string) ($st['value'] ?? '')) ?>" maxlength="20"></label>
-            <label class="field" style="margin-top:8px"><span>Label</span><input type="text" name="reach_label[]" value="<?= e((string) ($st['label'] ?? '')) ?>" maxlength="40"></label></div>
-        <?php endfor; ?>
-      </div>
-    </div>
-  </div>
-  <div class="sticky-actions"><button class="btn btn-primary">Save content</button><button class="btn" name="action" value="content_reset" formnovalidate data-confirm="Replace all home page copy with the built-in defaults?">Reset to defaults</button></div>
-</form>
-<template id="tplFabric"><div class="repeat-row"><input type="text" name="fabric_name[]" placeholder="Name" aria-label="Fabric name"><textarea name="fabric_desc[]" placeholder="Description" aria-label="Fabric description"></textarea><button type="button" class="icon-btn" data-remove-row aria-label="Remove"><?= icon('trash', 16) ?></button></div></template>
-<template id="tplActivity"><div class="repeat-row"><input type="text" name="activity_title[]" placeholder="Yoga" aria-label="Activity"><textarea name="activity_text[]" placeholder="One short line" aria-label="Line"></textarea><button type="button" class="icon-btn" data-remove-row aria-label="Remove"><?= icon('trash', 16) ?></button></div></template>
-<template id="tplHighlight"><div class="repeat-row"><input type="text" name="highlight_title[]" placeholder="Title" aria-label="Title"><textarea name="highlight_text[]" placeholder="Text" aria-label="Text"></textarea><button type="button" class="icon-btn" data-remove-row aria-label="Remove"><?= icon('trash', 16) ?></button></div></template>
-<template id="tplJourney"><div class="repeat-row"><input type="text" name="journey_title[]" placeholder="Title" aria-label="Title"><textarea name="journey_text[]" placeholder="Text" aria-label="Text"></textarea><button type="button" class="icon-btn" data-remove-row aria-label="Remove"><?= icon('trash', 16) ?></button></div></template>
-<template id="tplWhy"><div class="repeat-row"><input type="text" name="why_title[]" placeholder="Title" aria-label="Title"><textarea name="why_text[]" placeholder="Text" aria-label="Text"></textarea><button type="button" class="icon-btn" data-remove-row aria-label="Remove"><?= icon('trash', 16) ?></button></div></template>
-<template id="tplProcess"><div class="repeat-row"><input type="text" name="process_title[]" placeholder="Title" aria-label="Step title"><textarea name="process_desc[]" placeholder="Description" aria-label="Step description"></textarea><button type="button" class="icon-btn" data-remove-row aria-label="Remove"><?= icon('trash', 16) ?></button></div></template>
-
-<?php elseif ($tab === 'theme'):
-    $accent = (string) Settings::get('theme_accent', '#ca2329');
-    $dark = (string) Settings::get('theme_accent_dark', '#a81f21');
-?>
 <style>
-.theme-demo { border: 1px solid var(--line); border-radius: 14px; padding: 26px; background: #fbf7f2; }
-.theme-demo h4 { font-family: var(--serif); font-size: 34px; line-height: 1.05; margin-bottom: 8px; }
-.theme-demo h4 span { background: linear-gradient(90deg, var(--demo-accent), var(--demo-dark)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.theme-demo .pill { display: inline-flex; align-items: center; gap: 10px; background: var(--demo-accent); color: #fff; padding: 10px 10px 10px 20px; border-radius: 99px; font-weight: 600; margin-top: 14px; }
-.theme-demo .pill i { width: 28px; height: 28px; border-radius: 50%; background: #fff; color: var(--demo-dark); display: grid; place-items: center; font-style: normal; }
-.theme-demo .bar-demo { background: var(--demo-dark); color: #fff; font-size: 12px; letter-spacing: .08em; padding: 8px 14px; border-radius: 8px; margin-bottom: 18px; text-align: center; }
+  .dz-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .looks { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; max-width: 860px; }
+  .looks > .card { margin: 0; }
+  .look > svg { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line, #e5e7eb); }
+  .look h3 { margin: 14px 0 4px; } .look p { margin: 0 0 14px; min-height: 60px; }
 </style>
-<div class="grid g2">
-  <form method="post" class="card">
-    <?= csrf_field() ?><input type="hidden" name="action" value="theme">
-    <div class="card-head"><div><h3>Brand colours</h3><p>The accent is used for buttons, links, badges and gradient headlines.</p></div></div>
-    <div class="form-grid">
-      <?= field('theme_accent', 'Accent colour', $accent, ['type' => 'color', 'help' => 'Default rose gold <code>#ca2329</code>.']) ?>
-      <?= field('theme_accent_dark', 'Accent, darker shade', $dark, ['type' => 'color', 'help' => 'Hover states and gradient end. Default <code>#a81f21</code>.']) ?>
-    </div>
-    <div class="card-head mt"><div><h3>Announcement bar</h3><p>The thin strip at the very top of every page.</p></div></div>
-    <?= field('announcement_text', 'Announcement text', Settings::get('announcement_text', ''), ['attrs' => ['maxlength' => 240], 'help' => 'Leave empty to hide the bar. Separate several messages with " · ".']) ?>
-    <?= field('announcement_text_hi', 'Announcement text in Hindi', Settings::get('announcement_text_hi', ''), ['attrs' => ['maxlength' => 240], 'help' => 'Shown when the shopper switches the store to Hindi. Falls back to the English line when empty.']) ?>
-    <div class="form-actions"><button class="btn btn-primary">Save theme</button><button class="btn" name="action" value="theme_reset" formnovalidate>Restore brand colours</button></div>
-  </form>
-  <div class="card">
-    <div class="card-head"><h3>Preview</h3></div>
-    <div class="theme-demo" id="themeDemo" style="--demo-accent:<?= e($accent) ?>;--demo-dark:<?= e($dark) ?>">
-      <div class="bar-demo" id="demoBar"><?= e((string) Settings::get('announcement_text', '')) ?></div>
-      <small class="muted" style="letter-spacing:.2em">— THE COLLECTION</small>
-      <h4>Move. Ignite. <span>Become.</span></h4>
-      <p class="muted" style="margin:0">Buttons, links and highlights follow the accent colour.</p>
-      <span class="pill">Shop new arrivals <i>→</i></span>
-    </div>
-  </div>
+<div class="looks">
+  <?php foreach (Storefront::STYLES as $key => [$name, $about]): ?>
+    <form method="post" class="card look">
+      <?= csrf_field() ?><input type="hidden" name="action" value="style"><input type="hidden" name="style" value="<?= e($key) ?>">
+      <svg viewBox="0 0 240 150" aria-hidden="true"><?= $looks[$key] ?></svg>
+      <h3><?= e($name) ?></h3>
+      <p class="muted"><?= e($about) ?></p>
+      <?php if ($key === $style): ?><span class="btn" aria-current="true"><?= icon('check', 16) ?> In use</span><?php else: ?><button class="btn btn-primary">Use this design</button><?php endif; ?>
+    </form>
+  <?php endforeach; ?>
 </div>
-<script>
-(function () {
-  var demo = document.getElementById('themeDemo');
-  document.getElementById('f_theme_accent').addEventListener('input', function (e) { demo.style.setProperty('--demo-accent', e.target.value); });
-  document.getElementById('f_theme_accent_dark').addEventListener('input', function (e) { demo.style.setProperty('--demo-dark', e.target.value); });
-  document.getElementById('f_announcement_text').addEventListener('input', function (e) { var b = document.getElementById('demoBar'); b.textContent = e.target.value; b.style.display = e.target.value ? '' : 'none'; });
-})();
-</script>
+<p class="muted mt">Products, colours and text stay the same in both. Each design remembers its own section order.</p>
+<h3 class="mt">Edit sections, colours and text</h3>
+<p class="muted">Every page is edited in the Designer with a live preview.</p>
+<div class="dz-links">
+  <?php foreach (['home' => 'Home page', 'header' => 'Header', 'menu' => 'Menu', 'footer' => 'Footer', 'product' => 'Product page', 'offers' => 'Offer bars and coupons', 'popups' => 'Popups', 'emails' => 'Emails', 'site' => 'Colours and fonts'] as $doc => $label): ?><a class="btn" href="builder.php?page=<?= e($doc) ?>"><?= e($label) ?></a><?php endforeach; ?>
+</div>
 
 <?php else: ?>
 <form method="post" enctype="multipart/form-data" class="grid g-2-1">

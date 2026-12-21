@@ -78,6 +78,52 @@ final class Cashfree extends Gateway
         return $res['data'];
     }
 
+    /**
+     * Send money back for a paid order. Throws GatewayRefused when Cashfree says no; any other exception means the outcome is unknown.
+     * @return array{state:string,id:string,message:string} state: done | pending | failed
+     */
+    public static function refund(array $order, string $refundId, float $amount, string $note): array
+    {
+        $res = self::http('POST', self::base() . '/orders/' . rawurlencode($order['order_no']) . '/refunds', self::headers(), [
+            'refund_amount' => round($amount, 2), 'refund_id' => $refundId, 'refund_note' => mb_substr($note, 0, 100), 'refund_speed' => 'STANDARD',
+        ]);
+        self::recordTxn((int) $order['id'], 'cashfree', 'refund', $res['status'] === 200 ? strtolower((string) ($res['data']['refund_status'] ?? 'created')) : 'error', (string) ($res['data']['cf_refund_id'] ?? $refundId), $amount, $res['data']);
+        if ($res['status'] === 409) {           // this refund id was used already: read what became of it
+            $known = self::fetchRefund($order, $refundId);
+            if ($known) {
+                return $known;
+            }
+        }
+        if ($res['status'] >= 400 && $res['status'] < 500) {
+            throw new GatewayRefused('Cashfree: ' . ($res['data']['message'] ?? 'the refund was not accepted.'));
+        }
+        if ($res['status'] !== 200 || empty($res['data']['refund_status'])) {
+            throw new RuntimeException('HTTP ' . $res['status']);
+        }
+        return self::refundState($res['data']);
+    }
+
+    /** Where a refund stands, or null when Cashfree has never heard of it. */
+    public static function fetchRefund(array $order, string $refundId): ?array
+    {
+        $res = self::http('GET', self::base() . '/orders/' . rawurlencode($order['order_no']) . '/refunds/' . rawurlencode($refundId), self::headers());
+        if ($res['status'] === 404) {
+            return null;
+        }
+        if ($res['status'] !== 200 || empty($res['data']['refund_status'])) {
+            throw new RuntimeException('Cashfree: ' . ($res['data']['message'] ?? 'HTTP ' . $res['status']));
+        }
+        return self::refundState($res['data']);
+    }
+
+    private static function refundState(array $d): array
+    {
+        $state = match (strtoupper((string) $d['refund_status'])) {
+            'SUCCESS' => 'done', 'CANCELLED', 'REJECTED', 'FAILED' => 'failed', default => 'pending',
+        };
+        return ['state' => $state, 'id' => (string) ($d['cf_refund_id'] ?? $d['refund_id'] ?? ''), 'message' => (string) ($d['status_description'] ?? '')];
+    }
+
     public static function verifyWebhook(string $rawBody, string $signature, string $timestamp): bool
     {
         $secret = (string) cfg('payments.cashfree.secret_key');

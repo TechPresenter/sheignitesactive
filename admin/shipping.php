@@ -13,11 +13,33 @@ if (is_post()) {
         Settings::set('free_shipping_min', (string) max(0, (float) post('free_shipping_min')));
         Settings::set('cod_fee', (string) max(0, (float) post('cod_fee')));
         Settings::set('cod_max_order', (string) max(0, (float) post('cod_max_order')));
+        foreach (['express_fee', 'special_handling_fee', 'return_shipping_fee'] as $k) {
+            Settings::set($k, (string) max(0, round((float) post($k), 2)));
+        }
+        Settings::set('express_days', mb_substr((string) post('express_days'), 0, 12));
         $prefixes = array_values(array_unique(array_filter(array_map(fn($p) => preg_replace('/\D/', '', $p), explode(',', (string) post('blocked_pincode_prefixes'))), fn($p) => $p !== '' && strlen($p) <= 6)));
         Settings::set('blocked_pincode_prefixes', implode(',', $prefixes));
         save_settings(['cod_enabled', 'cod_free_shipping', 'international_enabled'], [], ['cod_enabled', 'cod_free_shipping', 'international_enabled']);
         audit('shipping_updated', 'settings', 'rates');
         flash('Shipping rates saved.');
+        redirect('shipping.php?tab=rates');
+    }
+    if ($action === 'return_address') {
+        foreach (['return_name' => 80, 'return_address' => 190, 'return_city' => 60, 'return_state' => 60] as $k => $max) {
+            Settings::set($k, mb_substr((string) post($k), 0, $max));
+        }
+        $phone = substr((string) preg_replace('/\D/', '', (string) post('return_phone')), -10);
+        $pin = (string) preg_replace('/\D/', '', (string) post('shiprocket_pickup_pincode'));
+        if (($phone !== '' && !is_valid_phone($phone)) || ($pin !== '' && !is_valid_pincode($pin))) {
+            flash('Enter a valid 10-digit mobile number and 6-digit PIN code.', 'error');
+        } else {
+            Settings::set('return_phone', $phone);
+            if ($pin !== '') {
+                Settings::set('shiprocket_pickup_pincode', $pin);
+            }
+            audit('shipping_updated', 'settings', 'return_address');
+            flash('Return address saved.');
+        }
         redirect('shipping.php?tab=rates');
     }
     if ($action === 'rule_save') {
@@ -85,10 +107,17 @@ if ($tab === 'rates'):
       <?= field('cod_fee', 'COD handling fee', Settings::float('cod_fee', 49), ['type' => 'number', 'prefix' => '₹', 'attrs' => ['step' => '1', 'min' => '0']]) ?>
       <?= field('cod_max_order', 'Maximum COD order value', Settings::float('cod_max_order', 0), ['type' => 'number', 'prefix' => '₹', 'attrs' => ['step' => '1', 'min' => '0'], 'help' => '0 = no limit.']) ?>
     </div>
+    <div class="card-head mt"><div><h3>Optional charges</h3><p>Shown as separate lines in the cart, at checkout and on the invoice. Leave at 0 to hide them.</p></div></div>
+    <div class="form-grid">
+      <?= field('express_fee', 'Express delivery fee', Settings::float('express_fee'), ['type' => 'number', 'prefix' => '₹', 'attrs' => ['step' => '0.01', 'min' => '0'], 'help' => 'Above 0, shoppers can choose express delivery at checkout. Added to the standard shipping fee.']) ?>
+      <?= field('express_days', 'Express delivery estimate', Settings::get('express_days', ''), ['suffix' => 'business days', 'placeholder' => '1–3', 'help' => 'Shown next to the express option. Confirm it with your courier first.']) ?>
+      <?= field('special_handling_fee', 'Special handling fee', Settings::float('special_handling_fee'), ['type' => 'number', 'prefix' => '₹', 'attrs' => ['step' => '0.01', 'min' => '0'], 'help' => 'Added to every order.']) ?>
+      <?= field('return_shipping_fee', 'Return shipping, change of mind', Settings::float('return_shipping_fee'), ['type' => 'number', 'prefix' => '₹', 'attrs' => ['step' => '0.01', 'min' => '0'], 'help' => 'Deducted from a change-of-mind refund. Shown in the returns policy and before the customer submits. Never charged for wrong, damaged or defective items.']) ?>
+    </div>
     <?= toggle_field('cod_free_shipping', 'Free shipping also applies to COD orders', Settings::bool('cod_free_shipping'), 'When off, free shipping is a prepaid-only benefit.') ?>
     <div class="card-head mt"><div><h3>Delivery area</h3><p>Fine-tune individual regions in PIN-code rules.</p></div></div>
     <?= field('blocked_pincode_prefixes', 'Block PIN codes starting with', Settings::get('blocked_pincode_prefixes', ''), ['attrs' => ['class' => 'mono'], 'placeholder' => '744, 6825', 'help' => 'Comma-separated prefixes. Orders to these PIN codes are refused at checkout.']) ?>
-    <div class="mt"><?= toggle_field('international_enabled', 'International shipping', Settings::bool('international_enabled'), 'Keep this off at launch. Enable only after courier and export setup, customs and tax handling, and payment configuration are confirmed.') ?></div>
+    <div class="mt"><?= toggle_field('international_enabled', 'International shipping', Settings::bool('international_enabled'), 'Not available yet. Checkout refuses addresses outside India even when this is on, until courier and export setup, customs, tax and payments for other countries are built.') ?></div>
     <div class="form-actions"><button class="btn btn-primary">Save shipping</button></div>
   </form>
   <div class="stack">
@@ -100,6 +129,19 @@ if ($tab === 'rates'):
         <li><span>COD order</span><b><?= Settings::bool('cod_enabled', true) ? ($fee > 0 && !Settings::bool('cod_free_shipping') ? money($fee) . ' + ' : '') . money(Settings::float('cod_fee', 49)) . ' fee' : 'Not offered' ?></b></li>
       </ul>
     </div>
+    <form method="post" class="card">
+      <?= csrf_field() ?><input type="hidden" name="action" value="return_address">
+      <div class="card-head"><div><h3>Return address</h3><p>Where couriers bring returned parcels. Needed for Shiprocket reverse pickup.</p></div></div>
+      <div class="form-grid">
+        <?= field('return_name', 'Name', Settings::get('return_name', Settings::get('store_name', ''))) ?>
+        <?= field('return_phone', 'Mobile number', Settings::get('return_phone', Settings::get('store_phone', '')), ['type' => 'tel', 'placeholder' => '98XXXXXXXX']) ?>
+        <?= field('return_address', 'Address', Settings::get('return_address', Settings::get('store_address', '')), ['class' => 'span-all']) ?>
+        <?= field('return_city', 'City', Settings::get('return_city', '')) ?>
+        <?= field('return_state', 'State', Settings::get('return_state', Settings::get('store_state', ''))) ?>
+        <?= field('shiprocket_pickup_pincode', 'PIN code', Settings::get('shiprocket_pickup_pincode', ''), ['attrs' => ['inputmode' => 'numeric', 'maxlength' => 6, 'class' => 'mono'], 'help' => 'Also the PIN orders are sent from.']) ?>
+      </div>
+      <div class="form-actions"><button class="btn">Save return address</button></div>
+    </form>
     <div class="note warn"><b>Provisional rates.</b> Confirm live Shiprocket pricing, weight slabs, COD and return fees before launch, and check that the free-shipping threshold leaves enough margin.</div>
     <div class="card">
       <div class="card-head"><h3>Courier</h3></div>

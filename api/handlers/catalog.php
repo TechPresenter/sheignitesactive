@@ -36,6 +36,12 @@ function catalog_products(): array
         $where[] = 'p.series = ?';
         $params[] = $series;
     }
+    // products chosen by hand in the visual designer
+    $slugs = array_slice(array_filter(explode(',', (string) ($_GET['slugs'] ?? '')), fn($s) => preg_match('/^[a-z0-9-]{1,190}$/', $s)), 0, 24);
+    if ($slugs) {
+        $where[] = 'p.slug IN (' . implode(',', array_fill(0, count($slugs), '?')) . ')';
+        array_push($params, ...array_values($slugs));
+    }
     if (!empty($_GET['new'])) {
         $where[] = 'p.new_arrival = 1';
     }

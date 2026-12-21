@@ -7,6 +7,8 @@ import { api, qs } from '../lib/api'
 import { isEmail, isPhone } from '../lib/format'
 import { useTitle } from '../lib/hooks'
 import { useStore } from '../context/StoreContext'
+import PageBlocks from '../builder/PageBlocks'
+import { rows, v } from '../builder/lib'
 import { t } from '../i18n'
 
 export default function Track() {
@@ -44,26 +46,27 @@ export default function Track() {
   useEffect(() => { if (sp.get('order') && (sp.get('email') || sp.get('phone'))) lookup() /* eslint-disable-line react-hooks/exhaustive-deps */ }, [])
 
   return (
-    <div className="bg-soft pb-12">
-      <PageHeader title={t('Track your order')} text={t('Orders ship within {0} business days and arrive in {1} business days after dispatch.', { 0: get('processing_days') || '1–2', 1: get('delivery_days') || '3–7' })} crumbs={[{ label: t('Home'), to: '/' }, { label: t('Track order') }]} />
-      <div className="container-x pt-4">
-        <Card as="form" onSubmit={lookup} noValidate className="grid grid-cols-1 gap-4 p-4 md:grid-cols-[1fr_1fr_auto] md:items-start md:p-6">
+    <PageBlocks page="track" native={{
+      track_head: (c) => <PageHeader title={v(c, 'title')} text={v(c, 'text') || t('Orders ship within {0} business days and arrive in {1} business days after dispatch.', { 0: get('processing_days') || '1–2', 1: get('delivery_days') || '3–7' })} crumbs={[{ label: t('Home'), to: '/' }, { label: t('Track order') }]} />,
+      track_main: (c) => <div className="bg-soft pb-5 pt-4"><div className="container-x">
+        <Card as="form" onSubmit={lookup} noValidate className="bx-card grid grid-cols-1 gap-4 p-4 md:grid-cols-[1fr_1fr_auto] md:items-start md:p-6">
           <Field label={t('Order number')} error={errors.orderNo}><input className={`field uppercase ${errors.orderNo ? 'err' : ''}`} value={orderNo} onChange={(e) => setOrderNo(e.target.value.toUpperCase())} placeholder={t('e.g. SI26121419A3D')} autoComplete="off" autoCapitalize="characters" /></Field>
           <Field label={t('Email or mobile number')} error={errors.contact}><input className={`field ${errors.contact ? 'err' : ''}`} value={contact} onChange={(e) => setContact(e.target.value)} placeholder={t('you@example.com')} autoComplete="email" inputMode="email" /></Field>
-          <Button type="submit" loading={busy} className="md:mt-[1.55rem]"><Icon name="search" className="h-4 w-4" />{t('Track order')}</Button>
+          <Button type="submit" loading={busy} className="md:mt-[1.55rem]"><Icon name="search" className="h-4 w-4" />{v(c, 'button') || t('Track order')}</Button>
           {errors.form && <Notice type="error" className="md:col-span-3">{errors.form}</Notice>}
         </Card>
 
-        {order ? (
-          <div className="mt-5 animate-fade-up"><OrderView order={order} access={access} onChange={setOrder} /></div>
-        ) : (
-          <Reveal stagger as="ul" className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {[['mail', t('Check your inbox'), t('Your order number is in the confirmation email we sent.')], ['truck', t('Tracking updates'), t('Courier scans can take a few hours to appear after dispatch.')], ['refresh', t('Changed your mind?'), t('You can cancel here until the order is shipped.')]].map(([icon, t, d]) => (
-              <li key={t} className="rounded-2xl border border-line bg-surface p-5"><span className="grid h-10 w-10 place-items-center rounded-full bg-tile text-brand"><Icon name={icon} /></span><p className="mt-3 text-sm font-semibold text-ink">{t}</p><p className="mt-1 text-xs leading-relaxed text-muted">{d}</p></li>
+        {order && <div className="mt-5 animate-fade-up"><OrderView order={order} access={access} onChange={setOrder} /></div>}
+      </div></div>,
+      track_tips: (c) => (order ? null : (
+        <div className="bg-soft pb-12">
+          <Reveal stagger as="ul" className="container-x grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {rows(c, 'items').map((x, i) => (
+              <li key={i} className="bx-card rounded-2xl border border-line bg-surface p-5"><span className="grid h-10 w-10 place-items-center rounded-full bg-tile text-brand"><Icon name={x.icon || 'mail'} /></span><p className="mt-3 text-sm font-semibold text-ink">{v(x, 'title')}</p><p className="mt-1 text-xs leading-relaxed text-muted">{v(x, 'text')}</p></li>
             ))}
           </Reveal>
-        )}
-      </div>
-    </div>
+        </div>
+      )),
+    }} />
   )
 }

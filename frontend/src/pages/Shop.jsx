@@ -8,6 +8,8 @@ import { money } from '../lib/format'
 import { useAsync, useTitle } from '../lib/hooks'
 import { useStore } from '../context/StoreContext'
 import { useToast } from '../context/ToastContext'
+import PageBlocks from '../builder/PageBlocks'
+import { v } from '../builder/lib'
 import { t } from '../i18n'
 import { track } from '../lib/analytics'
 import { tx } from '../i18n/rich'
@@ -200,7 +202,7 @@ export default function Shop() {
   const onPage = (p) => { set({ page: p > 1 ? String(p) : '' }); window.scrollTo({ top: 0, behavior: 'smooth' }) }
 
   const cat = (data && data.category) || categories.find((c) => c.slug === category)
-  const title = params.q ? t('Results for “{0}”', { 0: params.q })
+  const standard = params.q ? t('Results for “{0}”', { 0: params.q })
     : cat ? cat.name
       : params.new ? t('New arrivals')
         : params.best ? t('Bestsellers')
@@ -208,7 +210,8 @@ export default function Shop() {
             : params.series ? t('The {0} series', { 0: params.series })
               : t('All products')
   const sub = !params.q && cat && cat.description ? cat.description : null
-  useTitle(params.q ? t('Search: {0}', { 0: params.q }) : cat ? cat.name : title)
+  useTitle(params.q ? t('Search: {0}', { 0: params.q }) : cat ? cat.name : standard)
+  const plain = !cat && !Object.keys(params).some((k) => k !== 'sort' && k !== 'page')
 
   const activeFilters = [
     params.size && { key: 'size', label: t('Size {0}', { 0: params.size }), clear: { size: '' } },
@@ -231,11 +234,13 @@ export default function Shop() {
 
   return (
     <>
-      <div className="container-x pb-1 pt-4 md:pt-5">
+      <PageBlocks page="shop" native={{
+      shop_head: (c) => <div className="container-x pb-1 pt-4 md:pt-5">
         <Breadcrumbs items={[{ label: t('Home'), to: '/' }, { label: t('Shop'), to: cat || params.q ? '/shop' : undefined }, ...(cat ? [{ label: cat.name }] : params.q ? [{ label: t('Search') }] : [])]} />
-        <h1 className="mt-3 text-2xl font-bold text-ink md:text-[1.75rem]">{title} <span className="text-base font-normal text-muted" role="status">{loading && !data ? '' : `(${total} ${total === 1 ? t('product') : t('products')})`}</span></h1>
-        {sub && <p className="mt-1 max-w-2xl text-sm text-muted">{sub}</p>}
-      </div>
+        <h1 className="mt-3 text-2xl font-bold text-ink md:text-[1.75rem]">{(plain && v(c, 'title')) || standard} <span className="text-base font-normal text-muted" role="status">{loading && !data ? '' : `(${total} ${total === 1 ? t('product') : t('products')})`}</span></h1>
+        {(sub || (plain && v(c, 'text'))) && <p className="mt-1 max-w-2xl text-sm text-muted">{sub || v(c, 'text')}</p>}
+      </div>,
+      shop_list: (c) => <>
       {params.sale === '1' && !cat && <OffersBanner coupons={(Array.isArray(couponData) ? couponData : (couponData && couponData.coupons) || (home.data && home.data.coupons) || []).filter((c) => c && c.code)} />}
 
       {/* Mobile sticky Sort / Filter bar */}
@@ -245,8 +250,8 @@ export default function Shop() {
       </div>
 
       <div className="container-x pb-12 pt-4">
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[15.5rem_1fr]">
-          <aside className="hidden lg:block" aria-label={t('Filters')}>
+        <div className={`grid grid-cols-1 gap-6 ${c.filters === 'hide' ? '' : c.filters === 'right' ? 'lg:grid-cols-[1fr_15.5rem] lg:[&>:first-child]:order-2' : 'lg:grid-cols-[15.5rem_1fr]'}`}>
+          {c.filters !== 'hide' && <aside className="hidden lg:block" aria-label={t('Filters')}>
             <div className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto rounded-2xl border border-line bg-surface">
               <div className="flex items-center justify-between border-b border-line px-4 py-3">
                 <h2 className="flex items-center gap-2 text-sm font-bold"><Icon name="filter" className="h-4 w-4 text-brand" />{t('Filters')}</h2>
@@ -254,7 +259,7 @@ export default function Shop() {
               </div>
               <div className="px-4"><Filters {...filterProps} /></div>
             </div>
-          </aside>
+          </aside>}
 
           <section aria-label={t('Products')} aria-busy={loading} className="min-w-0">
             {activeFilters.length > 0 && (
@@ -283,6 +288,8 @@ export default function Shop() {
           </section>
         </div>
       </div>
+      </>,
+      }} />
 
       {/* Mobile bottom sheets */}
       <Modal open={sheet === 'sort'} onClose={() => setSheet(null)} title={t('Sort by')}>

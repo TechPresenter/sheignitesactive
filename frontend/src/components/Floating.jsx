@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
 import Icon from './Icon'
 import { ErrorBoundary } from './ui'
-import { api } from '../lib/api'
+import { BASE, api } from '../lib/api'
 import { useStore } from '../context/StoreContext'
 import { whatsappLink } from '../lib/format'
 import { retryImport } from '../lib/hooks'
@@ -114,9 +114,17 @@ export default function Floating() {
   useEffect(() => {
     if (!chatOn) return undefined
     const timers = []
-    if (nudgeText && !session.get('si_chat_nudge')) { timers.push(setTimeout(() => { if (openRef.current) return; setUnread(true); if (isPhone()) return; setNudge(true); timers.push(setTimeout(() => setNudge(false), 12000)) }, 3000)) }
+    // on the home page the teaser waits until the hero and its button have scrolled away
+    let onScroll = null
+    const pastHero = (run) => {
+      const ready = () => window.location.pathname.replace(/\/$/, '') !== BASE || window.scrollY > 600
+      if (ready()) { run(); return }
+      onScroll = () => { if (ready()) { window.removeEventListener('scroll', onScroll); run() } }
+      window.addEventListener('scroll', onScroll, { passive: true })
+    }
+    if (nudgeText && !session.get('si_chat_nudge')) { timers.push(setTimeout(() => { if (openRef.current) return; setUnread(true); if (isPhone()) return; pastHero(() => { if (openRef.current) return; setNudge(true); timers.push(setTimeout(() => setNudge(false), 12000)) }) }, 3000)) }
     if (autoOpen > 0 && !isPhone() && !session.get('si_chat_auto')) { timers.push(setTimeout(() => { session.set('si_chat_auto'); if (!openRef.current) openChat(false) }, autoOpen * 1000)) }
-    return () => timers.forEach(clearTimeout)
+    return () => { timers.forEach(clearTimeout); if (onScroll) window.removeEventListener('scroll', onScroll) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chatOn, nudgeText, autoOpen])
 

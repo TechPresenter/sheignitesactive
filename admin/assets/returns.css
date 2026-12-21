@@ -1,0 +1,9 @@
+/* Returns and refunds pages only */
+.ret-words { margin: 0; max-width: 70ch; line-height: 1.6; }
+.ret-photos { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.ret-photos img { width: 112px; height: 112px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); display: block; }
+.ret-photos a:focus-visible img { outline: 2px solid var(--rose); outline-offset: 2px; }
+input.ret-qty { width: 78px; text-align: center; }
+.ret-sum { padding: 14px 20px 18px; display: flex; justify-content: flex-end; }
+.ret-sum .dl { grid-template-columns: auto auto; text-align: right; }
+.ret-amount { font-size: 34px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }

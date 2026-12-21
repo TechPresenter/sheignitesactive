@@ -218,75 +218,75 @@ final class Mailer
 
     /* ---------- Templates ---------- */
 
-    public static function layout(string $title, string $inner): string
+    /** Frame around every email. $kind names the message so extra parts from the designer can join it. */
+    public static function layout(string $title, string $inner, string $kind = ''): string
     {
-        $store = Settings::get('store_name', 'SHE IGNITES ACTIVE & CO');
-        $url = rtrim((string) cfg('app.url'), '/');
-        $logo = $url . '/uploads/brand/logo.jpg?v=' . (int) @filemtime(rtrim((string) cfg('uploads.dir'), '/\\') . '/brand/logo.jpg');
-        return '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>' . e($title) . '</title></head>'
-            . '<body style="margin:0;background:#f3f4f6;font-family:Helvetica,Arial,sans-serif;color:#2b2b2b">'
-            . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6;padding:24px 0"><tr><td align="center">'
-            . '<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:14px;overflow:hidden">'
-            . '<tr><td style="padding:22px 32px;text-align:center;background:#fdf9f0;border-bottom:1px solid #efe6d8">'
-            . '<img src="' . e($logo) . '" alt="' . e($store) . '" width="136" height="136" style="border-radius:50%;display:block;margin:0 auto;border:0"></td></tr>'
-            . '<tr><td style="padding:28px 32px;font-size:15px;line-height:1.6">' . $inner . '</td></tr>'
-            . '<tr><td style="padding:18px 32px;background:#f7f7f7;border-top:1px solid #e6e6e6;font-size:12px;color:#9b8b85;text-align:center">'
-            . e($store) . ' · ' . e((string) Settings::get('store_address', '')) . '<br>'
-            . 'GSTIN ' . e((string) Settings::get('gstin', '')) . ' · <a href="' . e($url) . '" style="color:#ca2329">' . e($url) . '</a></td></tr>'
-            . '</table></td></tr></table></body></html>';
-    }
-
-    public static function orderConfirmation(array $order, array $items): string
-    {
-        $rows = '';
-        foreach ($items as $it) {
-            $rows .= '<tr><td style="padding:8px 0;border-bottom:1px solid #f0e8e3">' . e($it['name'])
-                . '<div style="font-size:12px;color:#9b8b85">' . e(trim(($it['size'] ?? '') . ' ' . ($it['color'] ?? ''))) . ' × ' . (int) $it['qty'] . '</div></td>'
-                . '<td align="right" style="padding:8px 0;border-bottom:1px solid #f0e8e3">' . money($it['total']) . '</td></tr>';
-        }
-        $url = rtrim((string) cfg('app.url'), '/') . '/track?order=' . urlencode($order['order_no']) . '&email=' . urlencode($order['email']);
-        $inner = '<h2 style="margin:0 0 6px;font-weight:600">Thank you, ' . e($order['name']) . '!</h2>'
-            . '<p style="margin:0 0 18px;color:#6b5f5a">Your order <strong>' . e($order['order_no']) . '</strong> has been received'
-            . ($order['payment_method'] === 'cod' ? ' and will be paid on delivery.' : ' and payment is confirmed.') . '</p>'
-            . '<table width="100%" cellpadding="0" cellspacing="0" style="font-size:14px">' . $rows
-            . '<tr><td style="padding:8px 0;color:#6b5f5a">Subtotal</td><td align="right" style="padding:8px 0">' . money($order['subtotal']) . '</td></tr>'
-            . ((float) $order['discount'] > 0 ? '<tr><td style="padding:4px 0;color:#6b5f5a">Discount' . ($order['coupon_code'] ? ' (' . e($order['coupon_code']) . ')' : '') . '</td><td align="right">-' . money($order['discount']) . '</td></tr>' : '')
-            . '<tr><td style="padding:4px 0;color:#6b5f5a">Shipping</td><td align="right">' . ((float) $order['shipping_fee'] > 0 ? money($order['shipping_fee']) : 'Free') . '</td></tr>'
-            . ((float) $order['cod_fee'] > 0 ? '<tr><td style="padding:4px 0;color:#6b5f5a">COD fee</td><td align="right">' . money($order['cod_fee']) . '</td></tr>' : '')
-            . '<tr><td style="padding:10px 0;font-weight:700;font-size:16px">Total</td><td align="right" style="padding:10px 0;font-weight:700;font-size:16px">' . money($order['total']) . '</td></tr>'
-            . '<tr><td colspan="2" style="font-size:12px;color:#9b8b85">Includes GST ' . money($order['tax']) . '</td></tr></table>'
-            . '<p style="margin:22px 0 6px;font-weight:600">Delivering to</p>'
-            . '<p style="margin:0;color:#6b5f5a">' . e($order['name']) . '<br>' . e($order['address1']) . ($order['address2'] ? '<br>' . e($order['address2']) : '')
-            . '<br>' . e($order['city']) . ', ' . e($order['state']) . ' – ' . e($order['pincode']) . '<br>' . e($order['phone']) . '</p>'
-            . '<p style="margin:24px 0 0"><a href="' . e($url) . '" style="background:#ca2329;color:#fff;text-decoration:none;padding:12px 22px;border-radius:999px;display:inline-block;font-size:14px">Track your order</a></p>'
-            . '<p style="margin:18px 0 0;font-size:13px;color:#9b8b85">Orders are processed within ' . e((string) Settings::get('processing_days', '1–2')) . ' business days and delivered in ' . e((string) Settings::get('delivery_days', '3–7')) . ' business days after dispatch.</p>';
-        return self::layout('Order ' . $order['order_no'] . ' confirmed', $inner);
-    }
-
-    public static function shippedNotice(array $order): string
-    {
-        $inner = '<h2 style="margin:0 0 6px;font-weight:600">Your order is on its way</h2>'
-            . '<p style="margin:0 0 14px;color:#6b5f5a">Order <strong>' . e($order['order_no']) . '</strong> has been dispatched.</p>'
-            . ($order['courier'] ? '<p style="margin:0">Courier: <strong>' . e($order['courier']) . '</strong><br>Tracking ID: <strong>' . e((string) $order['tracking_no']) . '</strong>'
-                . ($order['tracking_url'] ? '<br><a href="' . e($order['tracking_url']) . '" style="color:#ca2329">Track shipment</a>' : '') . '</p>' : '')
-            . '<p style="margin:18px 0 0;font-size:13px;color:#9b8b85">Tracking updates come from the courier and may take a few hours to refresh.</p>';
-        return self::layout('Order ' . $order['order_no'] . ' shipped', $inner);
+        return MailDesign::layout($title, $inner, $kind);
     }
 
     public static function passwordReset(string $name, string $link): string
     {
-        $inner = '<h2 style="margin:0 0 6px;font-weight:600">Reset your password</h2>'
-            . '<p style="margin:0 0 16px;color:#6b5f5a">Hi ' . e($name) . ', click the button below to choose a new password. The link is valid for 1 hour.</p>'
-            . '<p><a href="' . e($link) . '" style="background:#ca2329;color:#fff;text-decoration:none;padding:12px 22px;border-radius:999px;display:inline-block;font-size:14px">Choose new password</a></p>'
-            . '<p style="font-size:13px;color:#9b8b85">If you did not request this, you can ignore this email.</p>';
+        $w = fn(string $k) => MailDesign::words('mail_reset', $k, ['name' => $name]);
+        $inner = '<h2 style="margin:0 0 6px;font-weight:600">' . $w('title') . '</h2>'
+            . '<p style="margin:0 0 16px;color:#6b5f5a">' . $w('text') . '</p>'
+            . '<p><a href="' . e($link) . '" style="background:#ca2329;color:#fff;text-decoration:none;padding:12px 22px;border-radius:999px;display:inline-block;font-size:14px">' . $w('button') . '</a></p>'
+            . '<p style="font-size:13px;color:#9b8b85">' . $w('foot') . '</p>';
         return self::layout('Reset your password', $inner);
     }
+
     public static function loginCode(string $name, string $code, int $minutes): string
     {
-        $inner = '<h2 style="margin:0 0 6px;font-weight:600">Your sign-in code</h2>'
-            . '<p style="margin:0 0 16px;color:#6b5f5a">Hi ' . e($name) . ', use this code to sign in to your account. It is valid for ' . $minutes . ' minutes and works once.</p>'
+        $w = fn(string $k) => MailDesign::words('mail_code', $k, ['name' => $name, 'minutes' => (string) $minutes]);
+        $inner = '<h2 style="margin:0 0 6px;font-weight:600">' . $w('title') . '</h2>'
+            . '<p style="margin:0 0 16px;color:#6b5f5a">' . $w('text') . '</p>'
             . '<p style="margin:0 0 18px;font-size:34px;letter-spacing:.32em;font-weight:700;color:#1c1c1e;background:#f7f7f7;border:1px dashed #d9d9d9;border-radius:12px;padding:16px 0;text-align:center">' . e($code) . '</p>'
-            . '<p style="font-size:13px;color:#9b8b85">Never share this code with anyone. Our team will never ask for it. If you did not try to sign in, you can ignore this email and your account stays safe.</p>';
+            . '<p style="font-size:13px;color:#9b8b85">' . $w('foot') . '</p>';
         return self::layout('Your sign-in code', $inner);
+    }
+
+    /** $event: received | approved | rejected | dispatched */
+    public static function returnUpdate(array $order, array $ret, array $items, string $event): string
+    {
+        $exchange = $ret['type'] === 'exchange';
+        $what = $exchange ? 'exchange' : 'return';
+        [$title, $text] = match ($event) {
+            'received' => ['We have your ' . $what . ' request', 'Thank you. We will review it and write to you again. Please keep the items unused, with their tags and packaging, until then.'],
+            'approved' => ['Your ' . $what . ' is approved', 'Please pack the items with their original tags and packaging. If a pickup is not arranged for your address, reply to this email and we will send return instructions.'],
+            'rejected' => ['We could not accept this ' . $what, 'We reviewed your request and cannot accept it. If you think this is a mistake, reply to this email and we will look again.'],
+            default => ['Your replacement is on its way', 'We have dispatched your replacement.'],
+        };
+        $rows = '';
+        foreach ($items as $it) {
+            $rows .= '<tr><td style="padding:8px 0;border-bottom:1px solid #f0e8e3">' . e($it['name']) . '<div style="font-size:12px;color:#9b8b85">' . e(trim($it['size'] . ' ' . $it['color'])) . ' × ' . (int) $it['qty']
+                . ($exchange ? ' → ' . e(trim($it['exchange_size'] . ' ' . $it['exchange_color'])) : '') . '</div></td></tr>';
+        }
+        $money = '';
+        if (!$exchange && in_array($event, ['received', 'approved'], true)) {
+            $money = '<p style="margin:14px 0 0">Estimated refund: <strong>' . money(Returns::amount($ret)) . '</strong>' . ((float) $ret['return_shipping'] > 0 ? ' (after ' . money($ret['return_shipping']) . ' return shipping)' : '')
+                . '. We aim to start it within ' . e((string) Settings::get('refund_days', '5–7')) . ' business days after we receive and check the items.</p>';
+        }
+        $track = $event === 'dispatched' ? '<p style="margin:14px 0 0">Courier: <strong>' . e((string) $ret['exchange_courier']) . '</strong><br>Tracking ID: <strong>' . e((string) $ret['exchange_tracking_no']) . '</strong>'
+            . ($ret['exchange_tracking_url'] ? '<br><a href="' . e($ret['exchange_tracking_url']) . '" style="color:#ca2329">Track shipment</a>' : '') . '</p>' : '';
+        $inner = '<h2 style="margin:0 0 6px;font-weight:600">' . e($title) . '</h2>'
+            . '<p style="margin:0 0 14px;color:#6b5f5a">Hi ' . e($order['name']) . ', this is about request <strong>' . e($ret['return_no']) . '</strong> for order <strong>' . e($order['order_no']) . '</strong>. ' . e($text) . '</p>'
+            . ($ret['customer_message'] && $event !== 'received' ? '<p style="margin:0 0 14px;padding:12px 14px;background:#f7f7f7;border-radius:10px">' . nl2br(e($ret['customer_message'])) . '</p>' : '')
+            . '<table width="100%" cellpadding="0" cellspacing="0" style="font-size:14px">' . $rows . '</table>' . $money . $track . self::orderButton($order);
+        return self::layout($title, $inner);
+    }
+
+    public static function refundRecorded(array $order, array $refund, ?array $creditNote): string
+    {
+        $to = ['original' => 'your original payment method', 'upi' => 'your UPI account', 'bank' => 'your bank account'][$refund['method']];
+        $inner = '<h2 style="margin:0 0 6px;font-weight:600">Your refund of ' . money($refund['amount']) . ' is on its way</h2>'
+            . '<p style="margin:0 0 14px;color:#6b5f5a">Hi ' . e($order['name']) . ', we have sent the refund for order <strong>' . e($order['order_no']) . '</strong> to ' . $to . '. Your bank or payment provider may need more time to show it.</p>'
+            . '<p style="margin:0">Refund reference: <strong>' . e((string) $refund['gateway_ref']) . '</strong>' . ($creditNote ? '<br>Credit note: <strong>' . e($creditNote['note_no']) . '</strong> (you can download it from your order)' : '') . '</p>'
+            . self::orderButton($order);
+        return self::layout('Refund for order ' . $order['order_no'], $inner);
+    }
+
+    private static function orderButton(array $order): string
+    {
+        $url = rtrim((string) cfg('app.url'), '/') . '/track?order=' . urlencode($order['order_no']) . '&email=' . urlencode($order['email']);
+        return '<p style="margin:24px 0 0"><a href="' . e($url) . '" style="background:#ca2329;color:#fff;text-decoration:none;padding:12px 22px;border-radius:999px;display:inline-block;font-size:14px">View your order</a></p>';
     }
 }

@@ -10,7 +10,7 @@ function cart_quote(): array
     $coupon = str_input('coupon') ?: null;
     $method = str_input('payment_method', 'online') === 'cod' ? 'cod' : 'online';
     $pin = str_input('pincode') ?: null;
-    return Pricing::quote(array_slice($items, 0, 30), $coupon, $method, $pin);
+    return Pricing::quote(array_slice($items, 0, 30), $coupon, $method, $pin, (bool) input('express'));
 }
 
 function cart_pincode(string $pin): array

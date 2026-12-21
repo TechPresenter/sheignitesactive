@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import Icon from './Icon'
+import ReturnPanel from './ReturnPanel'
 import { Button, Card, Field, Modal, Notice } from './ui'
 import { API, api, qs } from '../lib/api'
 import { formatDate, money, PAYMENT_LABEL, STATUS_LABEL } from '../lib/format'
@@ -127,6 +128,8 @@ export default function OrderView({ order, access = {}, onChange }) {
         )}
       </Card>
 
+      <ReturnPanel order={order} access={accessBody} onChange={onChange} />
+
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_22rem]">
         <Card className="p-4 md:p-6" aria-label={t('Items')}>
           <h2 className="text-base font-bold">{t('Items in this order')}</h2>
@@ -153,6 +156,8 @@ export default function OrderView({ order, access = {}, onChange }) {
               {Number(order.discount) > 0 && <div className="flex justify-between text-ok"><dt>{tx('Discount{0}', { 0: order.coupon_code ? ` (${order.coupon_code})` : '' })}</dt><dd className="font-semibold">−{money(order.discount)}</dd></div>}
               <div className="flex justify-between"><dt className="text-ink-soft">{t('Shipping')}</dt><dd className="font-semibold text-ink">{Number(order.shipping_fee) > 0 ? money(order.shipping_fee) : <span className="text-ok">{t('Free')}</span>}</dd></div>
               {Number(order.cod_fee) > 0 && <div className="flex justify-between"><dt className="text-ink-soft">{t('COD fee')}</dt><dd className="font-semibold text-ink">{money(order.cod_fee)}</dd></div>}
+              {Number(order.express_fee) > 0 && <div className="flex justify-between"><dt className="text-ink-soft">{t('Express delivery')}</dt><dd className="font-semibold text-ink">{money(order.express_fee)}</dd></div>}
+              {Number(order.handling_fee) > 0 && <div className="flex justify-between"><dt className="text-ink-soft">{t('Special handling')}</dt><dd className="font-semibold text-ink">{money(order.handling_fee)}</dd></div>}
               <div className="flex items-baseline justify-between border-t border-line pt-3"><dt className="font-bold text-ink">{t('Total')}</dt><dd className="text-xl font-bold text-ink">{money(order.total)}</dd></div>
             </dl>
             <p className="mt-1 text-xs text-muted">{tx('Includes GST of {0} · {1}', { 0: money(order.tax), 1: order.payment_method === 'cod' ? t('Cash on delivery') : t('Paid online{0}', { 0: order.payment_gateway ? (' ' + t('via') + ' ') + (GATEWAY_NAME[order.payment_gateway] || order.payment_gateway) : '' }) })}</p>

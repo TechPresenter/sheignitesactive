@@ -5,7 +5,7 @@ $me = require_admin('system');
 
 const TEAM_ROLES = ['owner' => 'Owner', 'manager' => 'Manager', 'staff' => 'Staff'];
 const TEAM_AREA_LABELS = [
-    'dashboard' => 'Dashboard', 'analytics' => 'Analytics and reports', 'orders' => 'Orders and abandoned carts', 'customers' => 'Customers', 'reviews' => 'Reviews',
+    'dashboard' => 'Dashboard', 'analytics' => 'Analytics and reports', 'orders' => 'Orders and abandoned carts', 'returns' => 'Returns and exchanges', 'refunds' => 'Refunds', 'customers' => 'Customers', 'reviews' => 'Reviews',
     'messages' => 'Enquiries', 'catalog' => 'Products and categories', 'inventory' => 'Inventory', 'marketing' => 'Coupons, banners, campaigns, WhatsApp, automations, SEO',
     'storefront' => 'Customize, features, pages, AI assistant', 'settings' => 'Settings, shipping, email log', 'system' => 'Integrations, custom code, team, activity log',
 ];

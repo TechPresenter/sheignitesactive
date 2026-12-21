@@ -52,7 +52,7 @@ foreach ($settings as $k => $v) {
  * Sign-in details come from config/seed-admin.php (see seed-admin.sample.php) or the SI_ADMIN_EMAIL / SI_ADMIN_PASSWORD
  * environment variables. With neither, a random password is made and shown once. */
 $seedAdmin = is_file(__DIR__ . '/../config/seed-admin.php') ? (array) require __DIR__ . '/../config/seed-admin.php' : [];
-$adminEmail = (string) ($seedAdmin['email'] ?? (getenv('SI_ADMIN_EMAIL') ?: 'admin@sheignites.in'));
+$adminEmail = (string) ($seedAdmin['email'] ?? (getenv('SI_ADMIN_EMAIL') ?: 'owner@example.com'));
 $adminPass = (string) ($seedAdmin['password'] ?? (getenv('SI_ADMIN_PASSWORD') ?: ''));
 if ($adminPass === '') {
     $adminPass = bin2hex(random_bytes(8));

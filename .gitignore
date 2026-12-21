@@ -10,6 +10,7 @@
 
 # Customer and shop uploads (kept on the server, not in git)
 /uploads/avatars/
+/uploads/builder/
 /uploads/blog/
 /uploads/.cache/
 /uploads/banners/20*

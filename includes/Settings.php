@@ -49,6 +49,7 @@ final class Settings
             'cod_free_shipping', 'processing_days', 'delivery_days', 'international_enabled', 'instagram_url',
             'facebook_url', 'youtube_url', 'x_url', 'pinterest_url', 'linkedin_url', 'threads_url', 'telegram_url', 'snapchat_url', 'gstin', 'legal_name', 'return_window_days', 'default_gateway',
             'cashfree_enabled', 'razorpay_enabled', 'cashfree_mode', 'razorpay_key_id', 'support_hours',
+            'express_fee', 'express_days', 'special_handling_fee', 'refund_days',
         ];
         $out = [];
         foreach ($keys as $k) {

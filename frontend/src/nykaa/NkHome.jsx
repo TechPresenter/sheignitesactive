@@ -6,18 +6,15 @@ import { money } from '../lib/format'
 import { useTitle } from '../lib/hooks'
 import { useStore } from '../context/StoreContext'
 import { useToast } from '../context/ToastContext'
-import { MainBanner, OfferStrip, WideBanner } from './NkBanners'
 import CategoryIcon from '../components/CategoryIcon'
-import ReelsSection from './Reels'
-import Showcase from './Showcase'
 import ProductCard from '../components/ProductCard'
 import { LogoPulse } from '../components/Logo'
+import HomeBlocks from '../builder/HomeBlocks'
+import { rows, v } from '../builder/lib'
 import { t } from '../i18n'
 
 const PASTELS = ['#fde2e4', '#fff1d6', '#dff1ff', '#e4f5e6', '#efe4ff', '#ffe6d5', '#dff4f1', '#fdeef4', '#eaeeff']
 const MOODS = ['linear-gradient(135deg,#6f9fd6,#b9d6f3)', 'linear-gradient(135deg,#d9916c,#f3cbb4)', 'linear-gradient(135deg,#e0a94a,#f7dc9f)', 'linear-gradient(135deg,#8ea383,#cbdac1)']
-const ORDER = ['main_banner', 'offer_strip', 'wide_banner', 'reels', 'showcase', 'hero', 'offers', 'sale', 'category_deals', 'new_arrivals', 'best_sellers', 'collections', 'series', 'trending', 'categories', 'activities', 'more', 'testimonials', 'shop_all']
-const ABOVE_FOLD = ['main_banner', 'offer_strip', 'hero'] // never delayed by the scroll reveal
 const isPhoto = (src) => !!src && !/\.svg(\?|$)/i.test(src)
 
 /* ---------- building blocks ---------- */
@@ -382,7 +379,6 @@ export default function NkHome() {
   }
 
   const banners = data.banners || {}
-  const content = data.content || {}
   const hero = banners.hero || []
   const collections = banners.collection || []
   const categories = data.categories || []
@@ -391,7 +387,6 @@ export default function NkHome() {
   const shelfBanners = data.shelf_banners || {}
   const best = data.best_sellers || []
   const featured = data.featured || []
-  const sections = Array.isArray(data.sections) && data.sections.length ? data.sections.filter((s) => ORDER.includes(s)) : ORDER
   const photos = [...hero, ...collections].map((b) => b.image).filter(isPhoto)
 
   // Products not already shown higher up the page
@@ -402,31 +397,25 @@ export default function NkHome() {
   const moreList = rest.length >= 4 ? rest : [...all.values()]
 
   const view = {
-    main_banner: () => <MainBanner banners={banners.home_main} />,
-    offer_strip: () => <OfferStrip banners={banners.home_strip} />,
-    wide_banner: () => <WideBanner banners={banners.home_wide} />,
-    reels: () => <ReelsSection reels={data.reels} />,
-    showcase: () => <Showcase showcase={data.showcase} />,
-    hero: () => <Hero cards={[...hero, ...collections]} />,
-    offers: () => <Offers offers={data.offers || []} />,
-    sale: () => <Sale banner={(banners.sale || [])[0]} />,
-    category_deals: () => <CategoryDeals categories={categories} />,
-    new_arrivals: () => <ProductShelf title={t('New arrivals')} products={newIn} to="/shop?new=1" banner={shelfBanners.new_arrivals} image={photos[0]} />,
-    best_sellers: () => <ProductShelf title={t('Bestsellers')} products={best} to="/shop?best=1" banner={shelfBanners.best_sellers} image={photos[1] || photos[0]} />,
-    collections: () => <Popular banners={collections.length ? collections : hero} />,
-    series: () => <TheEdit series={series} categories={categories} />,
-    trending: () => <Trending products={featured} />,
-    categories: () => <HelpChoosing categories={categories} />,
-    activities: () => <Activities items={content.activities || []} photos={photos} />,
-    more: () => <More products={moreList} />,
-    testimonials: () => <Reviews items={data.testimonials || []} />,
-    shop_all: () => <ShopAll products={[...all.values()].slice().reverse().slice(0, 10)} />,
+    m_hero: () => <Hero cards={[...hero, ...collections]} />,
+    m_offers: () => <Offers offers={data.offers || []} />,
+    m_sale: () => <Sale banner={(banners.sale || [])[0]} />,
+    m_category_deals: () => <CategoryDeals categories={categories} />,
+    m_new_arrivals: () => <ProductShelf title={t('New arrivals')} products={newIn} to="/shop?new=1" banner={shelfBanners.new_arrivals} image={photos[0]} />,
+    m_best_sellers: () => <ProductShelf title={t('Bestsellers')} products={best} to="/shop?best=1" banner={shelfBanners.best_sellers} image={photos[1] || photos[0]} />,
+    m_collections: () => <Popular banners={collections.length ? collections : hero} />,
+    m_series: () => <TheEdit series={series} categories={categories} />,
+    m_trending: () => <Trending products={featured} />,
+    m_categories: () => <HelpChoosing categories={categories} />,
+    m_activities: (c) => <Activities items={rows(c, 'items').map((x) => ({ title: v(x, 'title'), text: v(x, 'text') }))} photos={photos} />,
+    m_more: () => <More products={moreList} />,
+    m_testimonials: () => <Reviews items={data.testimonials || []} />,
+    m_shop_all: () => <ShopAll products={[...all.values()].slice().reverse().slice(0, 10)} />,
   }
 
   return (
     <div className="pb-12">
-      <h1 className="sr-only">{t('SHE IGNITES ACTIVE & CO — activewear for women')}</h1>
-      {sections.map((key, i) => (i === 0 || ABOVE_FOLD.includes(key) ? <div key={key}>{view[key]()}</div> : <Reveal key={key}>{view[key]()}</Reveal>))}
+      <HomeBlocks native={Object.fromEntries(Object.entries(view).map(([key, draw]) => [key, key === 'm_hero' ? draw : (c) => <Reveal>{draw(c)}</Reveal>]))} />
     </div>
   )
 }

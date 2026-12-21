@@ -1,6 +1,11 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router'
 import NkHeader from '../nykaa/NkHeader'
+import StudioHeader from '../studio/StudioHeader'
+import { isStudio } from '../lib/storeStyle'
+import EditLayer from '../builder/EditLayer'
+import { OfferBars, Popups, SiteStyle } from '../builder/Extras'
+import { EDIT } from '../builder/store'
 import Logo from './Logo'
 import NkFooter from '../nykaa/NkFooter'
 import CartDrawer from './CartDrawer'
@@ -9,6 +14,7 @@ import { ErrorBoundary, PageLoader } from './ui'
 import { useStore } from '../context/StoreContext'
 import { useCart } from '../context/CartContext'
 import { t } from '../i18n'
+import { pageView } from '../lib/traffic'
 
 function Maintenance() {
   const { get, settings } = useStore()
@@ -66,6 +72,7 @@ export default function Layout() {
 
   // New page → back to top (the query string changing on the shop page keeps the position)
   useEffect(() => { window.scrollTo({ top: 0, left: 0, behavior: 'instant' }) }, [location.pathname])
+  useEffect(() => { pageView({ pathname: location.pathname, search: location.search }) }, [location.pathname, location.search])   // Admin → Website traffic
 
   if (ready && maintenance) return <Maintenance />
 
@@ -75,8 +82,10 @@ export default function Layout() {
   return (
     <div className="flex min-h-screen flex-col">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-full focus:bg-night focus:px-5 focus:py-3 focus:text-sm focus:font-semibold focus:text-white">{t('Skip to content')}</a>
-      <NkHeader />
-      <main id="main" className="flex-1">
+      <SiteStyle />
+      <OfferBars place="top" />
+      {isStudio ? <StudioHeader /> : <NkHeader />}
+      <main id="main" className={`flex-1 ${isStudio ? 'canvas' : ''}`}>
         <ErrorBoundary resetKey={location.pathname}>
           <Suspense fallback={<div className="py-24"><PageLoader /></div>}>
             <div key={family} className="route-enter"><Outlet /></div>
@@ -85,8 +94,9 @@ export default function Layout() {
       </main>
       <NkFooter />
       <CartDrawer />
-      <Floating />
-      <CookieBar />
+      <OfferBars place="bottom" />
+      <Popups />
+      {EDIT ? <EditLayer /> : <><Floating /><CookieBar /></>}
       <CartAnnouncer />
     </div>
   )

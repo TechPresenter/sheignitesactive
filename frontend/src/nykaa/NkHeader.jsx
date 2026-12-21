@@ -14,47 +14,32 @@ import { useCart } from '../context/CartContext'
 import { useWishlist } from '../context/WishlistContext'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
+import { BlockStyle } from '../builder/Block'
+import { LinksPanel, drawerLinks, useExtraLinks, useHeader, useMenu } from '../builder/menu'
+import { Go, rows as listOf, v } from '../builder/lib'
+import { usePart } from '../builder/store'
 import { t } from '../i18n'
 import { tx } from '../i18n/rich'
 
-const DEFAULT_TRENDING = ['High waist leggings', 'Sports bra', 'Co-ord set', 'Tennis dress', 'Yoga jumpsuit']
-// Desktop nav in priority order. `from` = the width at which an item sits in the row;
-// below that it moves into "More" so the row never wraps (measured in English and Hindi).
-const isList = (key) => (p, q) => p === '/shop' && q.includes(key + '=1')
-const NAV = [
-  { to: '/', label: 'Home', match: (p) => p === '/' },
-  { to: '/shop', label: 'Shop', menu: 'shop', match: (p, q) => (p.startsWith('/shop') && !/(new|best|sale)=1/.test(q)) || p.startsWith('/product') },
-  { to: '/shop?new=1', label: 'New Arrivals', match: isList('new') },
-  { to: '/shop?best=1', label: 'Best Sellers', match: isList('best'), from: 'xl' },
-  { to: '/shop?sale=1', label: 'Offers', match: isList('sale'), offers: true },
-  { to: '/blog', label: 'Blog', match: (p) => p.startsWith('/blog'), from: 'xl' },
-  { to: '/about', label: 'About', match: (p) => p === '/about', from: 'wide' },
-  { to: '/contact', label: 'Contact Us', match: (p) => p === '/contact', from: 'wide' },
-]
-const MORE = [
-  { to: '/reels', label: 'Reels', match: (p) => p === '/reels' },
-  { to: '/faqs', label: 'FAQs', match: (p) => p === '/faqs' },
-  { to: '/size-guide', label: 'Size Guide', match: (p) => p === '/size-guide' },
-  { to: '/track', label: 'Track Order', match: (p) => p === '/track' },
-  { to: '/sitemap', label: 'Sitemap', match: (p) => p === '/sitemap' },
-]
+export const DEFAULT_TRENDING = ['High waist leggings', 'Sports bra', 'Co-ord set', 'Tennis dress', 'Yoga jumpsuit']
 const SHOW = { xl: 'hidden xl:flex', wide: 'hidden min-[1440px]:flex' } // in the row
 const HIDE = { xl: 'xl:hidden', wide: 'min-[1440px]:hidden' } // in "More"
 
-/** Top strip text: when the announcement has " · " separated parts they rotate with a vertical slide. */
-function Announcement({ text }) {
-  const parts = String(text || '').split(/\s+·\s+/).map((s) => s.trim()).filter(Boolean)
+/** Top strip text: several announcements take turns with a vertical slide. */
+export function Announcement({ c }) {
+  const items = listOf(c, 'items').filter((x) => x.text)
+  const parts = items.length ? items.map((x) => <Go key={x.text} to={x.link} className={x.link ? 'hover:underline' : ''}>{v(x, 'text')}</Go>) : [t('New season drops are live. Free shipping on prepaid orders.')]
+  const seconds = (c && c.seconds) || 4
   const [i, setI] = useState(0)
   useEffect(() => {
     if (parts.length < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined
-    const t = setInterval(() => setI((x) => (x + 1) % parts.length), 4000)
+    const t = setInterval(() => setI((x) => (x + 1) % parts.length), seconds * 1000)
     return () => clearInterval(t)
-  }, [parts.length])
-  if (parts.length < 2) return <p className="min-w-0 truncate font-bold tracking-wide">{parts[0] || text}</p>
+  }, [parts.length, seconds])
+  if (parts.length < 2) return <p className="min-w-0 truncate font-bold tracking-wide">{parts[0]}</p>
   return (
     <p className="relative h-5 w-full min-w-0 overflow-hidden font-bold tracking-wide">
-      <span key={i} className="slide-vert block truncate" aria-hidden="true">{parts[i % parts.length]}</span>
-      <span className="sr-only">{parts.join('. ')}</span>
+      <span key={i} className="slide-vert block truncate">{parts[i % parts.length]}</span>
     </p>
   )
 }
@@ -74,7 +59,7 @@ function Matched({ text, term }) {
  * Search: a compact popover under the search icon on desktop, a full-screen sheet on phones.
  * Input with voice search, recent and trending chips, then a keyboard-navigable results list.
  */
-function SearchPanel({ onClose, trending, categories, anchor }) {
+export function SearchPanel({ onClose, trending, categories, anchor }) {
   const navigate = useNavigate()
   const { error: toastError } = useToast()
   const [q, setQ] = useState('')
@@ -196,7 +181,7 @@ function SearchPanel({ onClose, trending, categories, anchor }) {
 }
 
 /** Nav item with a dropdown card (hover, focus and keyboard; Escape closes). Shared by "Shop" and "More". */
-function NavDropdown({ label, to, active, width = 'w-56', align = 'left', children }) {
+export function NavDropdown({ label, to, active, width = 'w-56', align = 'left', children }) {
   const [open, setOpen] = useState(false)
   const wrap = useRef(null)
   const location = useLocation()
@@ -211,7 +196,7 @@ function NavDropdown({ label, to, active, width = 'w-56', align = 'left', childr
   return (
     <div ref={wrap} className="relative flex" onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={onBlur}>
       {to
-        ? <Link to={to} aria-haspopup="true" aria-expanded={open} aria-current={active ? 'page' : undefined} className={cls}>{label}{caret}</Link>
+        ? <Go to={to} aria-haspopup="true" aria-expanded={open} aria-current={active ? 'page' : undefined} className={cls}>{label}{caret}</Go>
         : <button type="button" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={cls}>{label}{caret}</button>}
       {open && (
         <div className={`absolute top-full z-50 pt-3 ${width} ${align === 'right' ? 'right-0' : 'left-0'}`}>
@@ -223,7 +208,7 @@ function NavDropdown({ label, to, active, width = 'w-56', align = 'left', childr
 }
 
 /** Header account button with a mini profile card: who is signed in, quick shortcuts and sign out. */
-function AccountMenu({ user, first }) {
+export function AccountMenu({ user, first }) {
   const [open, setOpen] = useState(false)
   const wrap = useRef(null)
   const timer = useRef(0)
@@ -328,7 +313,7 @@ function AccountMenu({ user, first }) {
 const menuRow = 'group flex items-center justify-between gap-3 px-5 py-2.5 text-sm font-semibold transition-colors hover:bg-tile'
 
 /** "Shop" dropdown: the categories in two columns and one "view all" row. */
-function ShopMenuBody({ categories }) {
+export function ShopMenuBody({ categories }) {
   return (
     <>
       {categories.length > 0 && (
@@ -348,26 +333,25 @@ function ShopMenuBody({ categories }) {
   )
 }
 
-/** "More" dropdown: lower-priority pages, plus whatever does not fit in the row at this width. */
-function MoreMenuBody({ path, query }) {
-  const { user } = useAuth()
-  const moved = NAV.filter((n) => n.from)
-  const row = (n, extra = '') => <li key={n.to} className={extra}><Link to={n.to} aria-current={n.match(path, query) ? 'page' : undefined} className={`${menuRow} ${n.match(path, query) ? 'text-brand' : 'text-ink'}`}>{t(n.label)}<Icon name="arrow-right" className="nudge h-4 w-4 text-muted" /></Link></li>
-  return <ul className="py-2">{moved.map((n) => row(n, user && n.from === 'wide' ? '' : HIDE[n.from]))}{MORE.map((n) => row(n))}</ul>
+/** "More" dropdown: whatever does not fit in the row at this width, plus the extra links of the phone menu. */
+function MoreMenuBody({ moved, extra }) {
+  const row = (to, label, on, cls = '') => <li key={to + label} className={cls}><Go to={to} aria-current={on ? 'page' : undefined} className={`${menuRow} ${on ? 'text-brand' : 'text-ink'}`}>{label}<Icon name="arrow-right" className="nudge h-4 w-4 text-muted" /></Go></li>
+  return <ul className="py-2">{moved.map((n) => row(n.link, n.name, n.on, HIDE[n.from]))}{extra.map((x) => row(x.link, v(x, 'label'), false))}</ul>
 }
 
-function Badge({ count }) {
+export function Badge({ count }) {
   if (!count) return null
   // re-keying replays the pop animation whenever the number changes
   return <span key={count} className="animate-pop absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-brand px-1 text-[0.6rem] font-bold text-white">{count}</span>
 }
 
-function MobileDrawer({ onClose, categories, user, contact, path, query }) {
+export function MobileDrawer({ onClose, categories, user, contact, path }) {
   const trap = useFocusTrap(true)
-  const [shopOpen, setShopOpen] = useState(path.startsWith('/shop'))
+  const menu = useMenu()
+  const extra = useExtraLinks()
+  const [openAt, setOpenAt] = useState(() => (path.startsWith('/shop') ? menu.findIndex((n) => n.panel && n.panel !== 'none') : -1))
   useEscape(onClose, true)
   const item = (on, accent) => `flex items-center justify-between border-b border-line px-4 py-3.5 text-[0.95rem] font-semibold ${on || accent ? 'text-brand' : 'text-ink'}`
-  const [home, shop, ...rest] = NAV
   return (
     <div className="fixed inset-0 z-[60] lg:hidden">
       <div className="absolute inset-0 animate-fade-in bg-black/50" onClick={onClose} aria-hidden="true" />
@@ -380,23 +364,29 @@ function MobileDrawer({ onClose, categories, user, contact, path, query }) {
         <Link to="/account" onClick={onClose} className="flex items-center gap-3 border-b border-line px-4 py-3.5 text-[0.95rem] font-bold text-ink"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-tile text-brand"><Icon name="user" /></span><span className="min-w-0 flex-1 truncate">{user ? user.name : t('Sign in / Sign up')}</span><Icon name="chevron-right" className="h-4 w-4 text-muted" /></Link>
 
         <nav aria-label={t('Main')}>
-          <Link to={home.to} onClick={onClose} aria-current={home.match(path, query) ? 'page' : undefined} className={item(home.match(path, query))}>{t(home.label)}</Link>
-          <div className="border-b border-line">
-            <button type="button" onClick={() => setShopOpen((o) => !o)} aria-expanded={shopOpen} className={`flex w-full items-center justify-between px-4 py-3.5 text-[0.95rem] font-semibold ${shop.match(path, query) ? 'text-brand' : 'text-ink'}`}>{t(shop.label)}<Icon name="chevron-down" className={`h-4 w-4 text-muted transition-transform duration-300 ${shopOpen ? 'rotate-180' : ''}`} /></button>
-            <Collapse open={shopOpen}>
-              <ul className="bg-soft pb-2">
-                <li><Link to="/shop" onClick={onClose} className="flex items-center gap-3 px-5 py-2.5 text-sm font-semibold text-brand"><Icon name="grid" className="h-[1.1rem] w-[1.1rem]" />{t('View all products')}</Link></li>
-                {categories.map((c) => (
-                  <li key={c.slug}><Link to={'/shop/' + c.slug} onClick={onClose} className="flex items-center gap-3 px-5 py-2.5 text-sm font-medium text-ink"><CategoryIcon category={c} className="h-7 w-7" />{c.name}</Link></li>
-                ))}
-              </ul>
-            </Collapse>
-          </div>
-          {[...rest, ...MORE.filter((n) => n.to !== '/sitemap')].map((n) => (
-            <Link key={n.to} to={n.to} onClick={onClose} aria-current={n.match(path, query) ? 'page' : undefined} className={item(n.match(path, query), n.offers)}>
-              <span className="flex items-center gap-2">{n.offers && <Icon name="tag" className="h-4 w-4" />}{t(n.label)}</span>
-            </Link>
-          ))}
+          {menu.map((n, i) => {
+            const links = drawerLinks(n, categories)
+            if (!links.length) {
+              return (
+                <Go key={i} to={n.link} onClick={onClose} aria-current={n.on ? 'page' : undefined} className={item(n.on, n.accent)}>
+                  <span className="flex items-center gap-2">{n.name}{n.tag && <span className="rounded-full bg-brand px-2 py-0.5 text-[0.62rem] font-bold text-white">{n.tag}</span>}</span>
+                </Go>
+              )
+            }
+            const open = openAt === i
+            return (
+              <div key={i} className="border-b border-line">
+                <button type="button" onClick={() => setOpenAt(open ? -1 : i)} aria-expanded={open} className={`flex w-full items-center justify-between px-4 py-3.5 text-[0.95rem] font-semibold ${n.on || n.accent ? 'text-brand' : 'text-ink'}`}>{n.name}<Icon name="chevron-down" className={`h-4 w-4 text-muted transition-transform duration-300 ${open ? 'rotate-180' : ''}`} /></button>
+                <Collapse open={open}>
+                  <ul className="bg-soft pb-2">
+                    <li><Go to={n.link} onClick={onClose} className="flex items-center gap-3 px-5 py-2.5 text-sm font-semibold text-brand"><Icon name="grid" className="h-[1.1rem] w-[1.1rem]" />{n.panel === 'categories' ? t('View all products') : n.name}</Go></li>
+                    {links.map((x) => <li key={x.to + x.label}><Go to={x.to} onClick={onClose} className="flex items-center gap-3 px-5 py-2.5 text-sm font-medium text-ink">{x.icon}{x.label}</Go></li>)}
+                  </ul>
+                </Collapse>
+              </div>
+            )
+          })}
+          {extra.map((x, i) => <Go key={'x' + i} to={x.link} onClick={onClose} className={item(false)}>{v(x, 'label')}</Go>)}
         </nav>
 
         {(contact.phone || contact.email || contact.waLink || contact.socials.length > 0) && (
@@ -419,8 +409,39 @@ function MobileDrawer({ onClose, categories, user, contact, path, query }) {
   )
 }
 
+/** Phone tab bar at the bottom of the screen. */
+export function TabBar({ path, query, onMenu, onSearch }) {
+  const wishlist = useWishlist()
+  const cart = useCart()
+  const s = usePart('menu', 'phone_bar')
+  const items = listOf(s && s.content, 'items').slice(0, 5)
+  if (path.startsWith('/checkout') || !items.length) return null
+  const on = (x) => {
+    if (x.action === 'menu') return path.startsWith('/shop') && !query.includes('sale=1')
+    if (x.action !== 'link' || !x.link) return false
+    const [to, q] = x.link.split('?')
+    return to === '/' ? path === '/' : q ? path === to && query.includes(q) : path === to || path.startsWith(to + '/')
+  }
+  return (
+    <nav aria-label={t('Quick navigation')} data-b={s.id} data-label="Phone bar" className="tabbar fixed inset-x-0 bottom-0 z-40 grid border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] text-[0.65rem] font-medium text-ink-soft lg:hidden" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
+      <BlockStyle s={s} />
+      {items.map((x, i) => {
+        const active = on(x)
+        const count = x.link === '/wishlist' ? wishlist.count : x.action === 'bag' ? cart.count : 0
+        const cls = `relative flex flex-col items-center gap-0.5 py-2 transition-colors ${active ? 'text-brand' : ''}`
+        const body = <><span className="relative"><Icon name={x.icon || 'home'} className="h-5 w-5" />{count > 0 && <span className="absolute -right-2 -top-1 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-brand px-0.5 text-[0.55rem] font-bold text-white">{count}</span>}</span><span className="max-w-full truncate px-1">{v(x, 'label')}</span></>
+        const act = { menu: onMenu, bag: cart.openCart, search: onSearch }[x.action]
+        return act ? <button key={i} type="button" onClick={act} className={cls}>{body}</button> : <Go key={i} to={x.link || '/'} aria-current={active ? 'page' : undefined} className={cls}>{body}</Go>
+      })}
+    </nav>
+  )
+}
+
 export default function NkHeader() {
-  const { categories, home, get, feature, contact } = useStore()
+  const { categories, feature, contact } = useStore()
+  const h = useHeader()
+  const menu = useMenu().map((n, i) => ({ ...n, from: i < 5 ? '' : i < 7 ? 'xl' : 'wide' }))
+  const extra = useExtraLinks()
   const cart = useCart()
   const wishlist = useWishlist()
   const { user } = useAuth()
@@ -466,24 +487,20 @@ export default function NkHeader() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const saved = home.data && home.data.content && home.data.content.trending_searches
-  const trending = Array.isArray(saved) && saved.length ? saved : DEFAULT_TRENDING
-  const announcement = get('announcement_text')
+  const saved = listOf(h.bar, 'trending').map((x) => x.text).filter(Boolean)
+  const trending = saved.length ? saved : DEFAULT_TRENDING
   const path = location.pathname
   const query = location.search
-  const isHome = path === '/'
-  const isCheckout = path.startsWith('/checkout')
-  const is = (key) => path === '/shop' && location.search.includes(key + '=1')
   const first = user ? String(user.name || '').split(' ')[0] : ''
   const iconBtn = 'relative grid h-10 w-10 place-items-center rounded-full text-ink transition-colors hover:bg-tile hover:text-brand'
-  const tab = (on) => `relative flex flex-col items-center gap-0.5 py-2 transition-colors ${on ? 'text-brand' : ''}`
 
   return (
     <>
+      {h.style}
       {/* Gradient top strip: contact · announcement · social and help links */}
-      <div className="bg-gradient-to-r from-brand via-brand to-warm text-white">
+      {h.order.includes('strip') && <div {...h.attrs('strip')} className="bg-gradient-to-r from-brand via-brand to-warm text-white">
         <div className="container-x flex h-[2.4rem] items-center gap-4 text-[0.78rem]">
-          {(contact.phone || contact.email) && (
+          {h.strip.contact !== false && (contact.phone || contact.email) && (
             <div className="hidden shrink-0 items-center gap-3 md:flex">
               {contact.phone && (
                 <a href={contact.tel} title={contact.demoTitle} aria-label={t('Call {0}', { 0: contact.phone })} className="flex items-center gap-1.5 font-medium hover:underline">
@@ -496,10 +513,10 @@ export default function NkHeader() {
             </div>
           )}
           <div className={`flex min-w-0 flex-1 justify-center text-center ${contact.phone || contact.email ? '' : 'md:justify-start md:text-left'}`}>
-            <Announcement text={announcement || t('New season drops are live. Free shipping on prepaid orders.')} />
+            <Announcement c={h.strip} />
           </div>
           <div className="hidden shrink-0 items-center gap-3 md:flex">
-            {contact.socials.length > 0 && (
+            {h.strip.socials !== false && contact.socials.length > 0 && (
               <ul className="flex items-center gap-0.5">
                 {contact.socials.slice(0, 4).map(([name, url, label]) => (
                   <li key={name}><a href={url} target="_blank" rel="noopener noreferrer" aria-label={label} title={contact.demoTitle || label} className="grid h-[1.65rem] w-[1.65rem] place-items-center rounded-full opacity-80 transition-opacity hover:bg-white/15 hover:opacity-100"><Icon name={name} className="h-[1.1rem] w-[1.1rem]" /></a></li>
@@ -507,34 +524,31 @@ export default function NkHeader() {
               </ul>
             )}
             {contact.socials.length > 0 && <span className="h-3.5 w-px bg-white/40" aria-hidden="true" />}
-            <LangToggle />
-            <ThemeToggle variant="icon" />
+            {h.strip.lang !== false && <LangToggle />}
+            {h.strip.theme !== false && <ThemeToggle variant="icon" />}
             <nav aria-label={t('Utility')} className="hidden items-center gap-4 font-medium lg:flex">
               <Link to="/track" className="flex items-center gap-1.5 hover:underline"><Icon name="truck" className="h-4 w-4" />{t('Track order')}</Link>
               <Link to="/contact" className="flex items-center gap-1.5 hover:underline"><Icon name="chat" className="h-4 w-4" />{t('Help')}</Link>
             </nav>
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* One sticky main row */}
-      <header ref={headerRef} className={`sticky top-0 z-40 border-b border-line bg-surface transition-shadow duration-300 ${scrolled ? 'shadow-soft' : ''}`}>
+      <header ref={headerRef} {...h.attrs('bar')} className={`${h.bar.sticky === false ? 'relative' : 'sticky top-0'} z-40 border-b border-line bg-surface transition-shadow duration-300 ${scrolled ? 'shadow-soft' : ''}`}>
         <div className="container-x flex h-[3.75rem] items-center gap-2 lg:h-[4.5rem] lg:gap-6">
           <button type="button" className="-ml-2 grid h-10 w-10 shrink-0 place-items-center lg:hidden" onClick={() => setDrawer(true)} aria-label={t('Open menu')} aria-expanded={drawer}><Icon name="menu" /></button>
           <Logo />
           <nav aria-label={t('Main')} className="hidden min-w-0 items-center gap-x-[clamp(0.875rem,1.35vw,1.2rem)] whitespace-nowrap text-sm font-semibold text-ink lg:flex">
-            {NAV.map((n) => {
-              const on = n.match(path, query)
-              if (n.menu === 'shop') return <NavDropdown key={n.to} label={t(n.label)} to={n.to} active={on} width="w-[26rem]"><ShopMenuBody categories={categories} /></NavDropdown>
+            {menu.map((n, i) => {
+              if (n.panel && n.panel !== 'none') return <span key={i} className={n.from ? SHOW[n.from] : 'flex'}><NavDropdown label={n.name} to={n.link} active={n.on} width={n.panel === 'categories' || n.image ? 'w-[26rem]' : 'w-64'}>{n.panel === 'categories' ? <ShopMenuBody categories={categories} /> : <LinksPanel item={n} />}</NavDropdown></span>
               return (
-                <Link key={n.to} to={n.to} aria-current={on ? 'page' : undefined} className={`nav-link items-center gap-1.5 py-1 transition-colors hover:text-brand ${n.from ? (user && n.from === 'wide' ? 'hidden' : SHOW[n.from]) : 'flex'} ${on ? 'is-active text-brand' : n.offers ? 'text-brand' : ''}`}>
-                  {n.offers && <Icon name="tag" className="h-4 w-4" />}
-                  {t(n.label)}
-                  {n.offers && <span className="relative -ml-0.5 -mt-3 flex h-1.5 w-1.5" aria-hidden="true"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand opacity-60 motion-reduce:hidden" /><span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-brand" /></span>}
-                </Link>
+                <Go key={i} to={n.link} aria-current={n.on ? 'page' : undefined} className={`nav-link items-center gap-1.5 py-1 transition-colors hover:text-brand ${n.from ? SHOW[n.from] : 'flex'} ${n.on ? 'is-active text-brand' : n.accent ? 'text-brand' : ''}`}>
+                  {n.name}{n.tag && <span className="rounded-full bg-brand px-1.5 py-0.5 text-[0.6rem] font-bold leading-none text-white">{n.tag}</span>}
+                </Go>
               )
             })}
-            <NavDropdown label={t('More')} active={MORE.some((n) => n.match(path, query))} align="right"><MoreMenuBody path={path} query={query} /></NavDropdown>
+            <NavDropdown label={t('More')} align="right"><MoreMenuBody moved={menu.filter((n) => n.from)} extra={extra} /></NavDropdown>
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-0.5 lg:gap-1.5">
             <button ref={searchBtn} type="button" className={iconBtn} onClick={openSearch} aria-label={t('Search')} aria-haspopup="dialog" aria-expanded={search} title={t('Search ( / )')}><Icon name="search" /></button>
@@ -556,16 +570,7 @@ export default function NkHeader() {
       {search && <SearchPanel onClose={() => setSearch(false)} trending={trending} categories={categories} anchor={anchor} />}
       {drawer && <MobileDrawer onClose={() => setDrawer(false)} categories={categories} user={user} contact={contact} path={path} query={query} />}
 
-      {/* Mobile bottom tab bar */}
-      {!isCheckout && (
-        <nav aria-label={t('Quick navigation')} className="tabbar fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] text-[0.65rem] font-medium text-ink-soft lg:hidden">
-          <Link to="/" className={tab(isHome)} aria-current={isHome ? 'page' : undefined}><Icon name="home" className="h-5 w-5" />{t('Home')}</Link>
-          <button type="button" onClick={() => setDrawer(true)} className={tab(path.startsWith('/shop') && !is('sale'))}><Icon name="grid" className="h-5 w-5" />{t('Categories')}</button>
-          <Link to="/shop?sale=1" className={tab(is('sale'))}><Icon name="tag" className="h-5 w-5" />{t('Offers')}</Link>
-          <Link to="/wishlist" className={tab(path === '/wishlist')}><span className="relative"><Icon name="heart" className="h-5 w-5" />{wishlist.count > 0 && <span className="absolute -right-2 -top-1 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-brand px-0.5 text-[0.55rem] font-bold text-white">{wishlist.count}</span>}</span>{t('Wishlist')}</Link>
-          <Link to="/account" className={tab(path.startsWith('/account'))}><Icon name="user" className="h-5 w-5" />{t('Account')}</Link>
-        </nav>
-      )}
+      <TabBar path={path} query={query} onMenu={() => setDrawer(true)} onSearch={openSearch} />
     </>
   )
 }

@@ -14,7 +14,10 @@ final class Invoice
     private const CREAM = [253, 249, 240];
     private const ZEBRA = [251, 248, 243];
 
-    /** Everything the invoice shows, worked out once so the page and the PDF always agree. */
+    /**
+     * Everything the invoice shows, worked out once so the page and the PDF always agree.
+     * html() and pdfDoc() draw any document of this shape; CreditNote uses them too.
+     */
     public static function data(array $o, array $items): array
     {
         $storeState = (string) Settings::get('store_state', 'Delhi');
@@ -46,38 +49,69 @@ final class Invoice
             (string) $o['address1'], (string) ($o['address2'] ?? ''), !empty($o['landmark']) ? 'Landmark: ' . $o['landmark'] : '',
             trim($o['city'] . ', ' . $o['state'] . ' – ' . $o['pincode']),
         ], fn($v) => trim($v) !== ''));
-        $logo = dirname(__DIR__) . '/uploads/brand/logo.jpg';
-        return [
+        $ref = (string) ($o['gateway_payment_id'] ?? '');
+        $payment = $o['payment_method'] === 'cod' ? 'Cash on delivery' : 'Prepaid' . ($o['payment_gateway'] ? ' via ' . ucfirst((string) $o['payment_gateway']) : '');
+        $units = count($lines) . ' item' . (count($lines) === 1 ? '' : 's') . ' · ' . $qty . ' unit' . ($qty === 1 ? '' : 's');
+        $date = date('d M Y', strtotime((string) ($o['paid_at'] ?: $o['created_at'])));
+        return self::seller() + [
             'title' => $final ? 'TAX INVOICE' : 'PROFORMA INVOICE',
             'number' => (string) ($o['invoice_no'] ?: ''),
             'order_no' => (string) $o['order_no'],
-            'date' => date('d M Y', strtotime((string) ($o['paid_at'] ?: $o['created_at']))),
+            'meta' => [['Invoice no', (string) ($o['invoice_no'] ?: '—')], ['Order no', (string) $o['order_no']], ['Date', $date]],
             'status' => $status[0], 'status_color' => $status[1],
+            'cards' => [
+                ['Billed & shipped to', (string) $o['name'], array_values(array_filter([...$address, (string) $o['phone'], (string) $o['email']], fn($v) => $v !== ''))],
+                ['Payment', $payment, array_values(array_filter(['Status: ' . ucfirst(strtolower($status[0])), $ref !== '' ? 'Ref: ' . $ref : '']))],
+                ['Supply details', (string) $o['state'], ['Place of supply', 'Tax: ' . ($inter ? 'IGST' : 'CGST + SGST'), $units]],
+            ],
+            'inter' => $inter,
+            'lines' => $lines,
+            'taxable' => $taxable, 'tax' => $tax,
+            'charges' => self::charges($o),
+            'notes' => (float) $o['discount'] > 0 ? [['Discount applied' . ($o['coupon_code'] ? ' (' . $o['coupon_code'] . ')' : ''), -(float) $o['discount']]] : [],
+            'total_label' => 'Grand total',
+            'total' => (float) $o['total'],
+            'words' => self::words((float) $o['total']),
+            'foot_title' => 'Thank you for shopping with ' . $store,
+            'foot' => 'Easy exchange within ' . Settings::get('return_window_days', '7') . ' days of delivery. This is a computer-generated invoice and does not need a signature.',
+            'file' => 'Invoice-' . preg_replace('/[^A-Za-z0-9_-]+/', '-', (string) ($o['invoice_no'] ?: $o['order_no'])) . '.pdf',
+        ];
+    }
+
+    /** The seller's details as printed at the top of every document. */
+    public static function seller(): array
+    {
+        $store = (string) Settings::get('store_name', 'SHE IGNITES ACTIVE & CO');
+        return [
             'store' => $store,
             'legal' => (string) Settings::get('legal_name', $store),
             'tagline' => (string) Settings::get('store_tagline', ''),
             'store_address' => (string) Settings::get('store_address', ''),
             'gstin' => (string) Settings::get('gstin', ''),
-            'store_state' => $storeState,
+            'store_state' => (string) Settings::get('store_state', 'Delhi'),
             'store_state_code' => (string) Settings::get('store_state_code', '07'),
             'store_email' => (string) Settings::get('store_email', ''),
             'store_phone' => (string) Settings::get('store_phone', ''),
             'site' => (string) preg_replace('~^https?://~', '', rtrim((string) cfg('app.url'), '/')),
-            'exchange_days' => (string) Settings::get('return_window_days', '7'),
-            'logo_file' => is_file($logo) ? $logo : '',
-            'customer' => (string) $o['name'], 'address' => $address, 'phone' => (string) $o['phone'], 'email' => (string) $o['email'],
-            'payment' => $o['payment_method'] === 'cod' ? 'Cash on delivery' : 'Prepaid' . ($o['payment_gateway'] ? ' via ' . ucfirst((string) $o['payment_gateway']) : ''),
-            'payment_ref' => (string) ($o['gateway_payment_id'] ?? ''),
-            'place' => (string) $o['state'],
-            'inter' => $inter,
-            'tax_type' => $inter ? 'IGST' : 'CGST + SGST',
-            'lines' => $lines, 'qty' => $qty,
-            'taxable' => $taxable, 'tax' => $tax,
-            'shipping' => (float) $o['shipping_fee'] + (float) $o['cod_fee'],
-            'discount' => (float) $o['discount'], 'coupon' => (string) ($o['coupon_code'] ?? ''),
-            'total' => (float) $o['total'],
-            'words' => self::words((float) $o['total']),
         ];
+    }
+
+    /** Charges on an order as [label, amount]. Shipping always shows ("Free" when zero), the rest only when charged. */
+    public static function charges(array $o): array
+    {
+        $out = [['Shipping', (float) $o['shipping_fee']]];
+        foreach (['cod_fee' => 'COD fee', 'express_fee' => 'Express delivery', 'handling_fee' => 'Special handling'] as $k => $label) {
+            if ((float) ($o[$k] ?? 0) > 0) {
+                $out[] = [$label, (float) $o[$k]];
+            }
+        }
+        return $out;
+    }
+
+    private static function logoFile(): string
+    {
+        $logo = dirname(__DIR__) . '/uploads/brand/logo.jpg';
+        return is_file($logo) ? $logo : '';
     }
 
     /** 5896 -> "Rupees Five Thousand Eight Hundred Ninety-Six Only" (Indian numbering). */
@@ -110,23 +144,31 @@ final class Invoice
         return 'Rupees ' . $say($rupees) . ($paise > 0 ? ' and ' . $say($paise) . ' Paise' : '') . ' Only';
     }
 
+    /** CGST and SGST in paise that add up to the tax exactly. @return array{0:float,1:float} */
+    public static function halves(float $tax): array
+    {
+        $tax = round($tax, 2);
+        $cgst = round($tax / 2, 2);
+        return [$cgst, round($tax - $cgst, 2)];
+    }
+
     private static function pct(float $r): string
     {
         return rtrim(rtrim(number_format($r, 2, '.', ''), '0'), '.') . '%';
     }
 
-    public static function filename(array $o): string
-    {
-        return 'Invoice-' . preg_replace('/[^A-Za-z0-9_-]+/', '-', (string) ($o['invoice_no'] ?: $o['order_no'])) . '.pdf';
-    }
-
     /** The invoice as a web page (also prints cleanly on A4). */
     public static function render(array $o, array $items): string
     {
-        $d = self::data($o, $items);
+        return self::html(self::data($o, $items));
+    }
+
+    public static function html(array $d): string
+    {
+        $logoFile = self::logoFile();
         $uri = (string) ($_SERVER['REQUEST_URI'] ?? '');
         $pdfUrl = $uri . (str_contains($uri, '?') ? '&' : '?') . 'format=pdf';
-        $logo = $d['logo_file'] !== '' ? rtrim((string) cfg('app.base_path', '/'), '/') . '/uploads/brand/logo.jpg?v=' . @filemtime($d['logo_file']) : '';
+        $logo = $logoFile !== '' ? rtrim((string) cfg('app.base_path', '/'), '/') . '/uploads/brand/logo.jpg?v=' . @filemtime($logoFile) : '';
         $rows = '';
         foreach ($d['lines'] as $l) {
             $half = self::pct($l['gst_rate'] / 2);
@@ -134,12 +176,12 @@ final class Invoice
                 . '<td>' . e($l['hsn']) . '</td><td class="c">' . $l['qty'] . '</td><td class="r">' . money($l['rate'], false) . '</td><td class="r">' . money($l['taxable'], false) . '</td>'
                 . ($d['inter']
                     ? '<td class="r">' . money($l['tax'], false) . '<small>' . self::pct($l['gst_rate']) . '</small></td>'
-                    : '<td class="r">' . money($l['tax'] / 2, false) . '<small>' . $half . '</small></td><td class="r">' . money($l['tax'] / 2, false) . '<small>' . $half . '</small></td>')
+                    : '<td class="r">' . money(self::halves($l['tax'])[0], false) . '<small>' . $half . '</small></td><td class="r">' . money(self::halves($l['tax'])[1], false) . '<small>' . $half . '</small></td>')
                 . '<td class="r"><strong>' . money($l['gross'], false) . '</strong></td></tr>';
         }
         $taxRows = $d['inter']
             ? '<div><span>IGST</span><span>' . money($d['tax']) . '</span></div>'
-            : '<div><span>CGST</span><span>' . money($d['tax'] / 2) . '</span></div><div><span>SGST</span><span>' . money($d['tax'] / 2) . '</span></div>';
+            : '<div><span>CGST</span><span>' . money(self::halves($d['tax'])[0]) . '</span></div><div><span>SGST</span><span>' . money(self::halves($d['tax'])[1]) . '</span></div>';
         $contact = implode(' · ', array_filter([$d['store_email'], $d['store_phone'], $d['site']]));
         $css = '*{box-sizing:border-box}body{margin:0;background:#f1eee9;font-family:Inter,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#1f1b1c;font-size:13px;line-height:1.5;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
             . '.bar{position:sticky;top:0;z-index:5;background:#1f1b1c;color:#fff;display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 18px}.bar b{font-size:13px;letter-spacing:.04em}.bar div{display:flex;gap:8px}'
@@ -165,23 +207,21 @@ final class Invoice
         $label = $d['title'] . ' ' . ($d['number'] ?: $d['order_no']);
         return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' . e($label) . '</title><style>' . $css . '</style></head><body>'
             . '<div class="bar"><b>' . e(ucwords(strtolower($d['title'])) . ($d['number'] !== '' ? ' ' . $d['number'] : '') . ' · Order ' . $d['order_no']) . '</b><div>'
-            . '<a class="btn primary" href="' . e($pdfUrl) . '" download="' . e(self::filename($o)) . '"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Download PDF</a>'
+            . '<a class="btn primary" href="' . e($pdfUrl) . '" download="' . e($d['file']) . '"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Download PDF</a>'
             . '<button class="btn" type="button" onclick="window.print()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V4h10v5M7 17H5a1 1 0 0 1-1-1v-5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v5a1 1 0 0 1-1 1h-2M7 14h10v6H7z"/></svg>Print</button></div></div>'
             . '<div class="sheet"><div class="head"><div class="seller">' . ($logo !== '' ? '<img src="' . e($logo) . '" alt="' . e($d['store']) . '">' : '')
             . '<div><h2>' . e($d['store']) . '</h2>' . ($d['tagline'] !== '' ? '<div class="tag">' . e($d['tagline']) . '</div>' : '')
             . '<div class="soft">' . e($d['legal']) . '<br>' . e($d['store_address']) . '<br>GSTIN <strong style="color:#1f1b1c">' . e($d['gstin']) . '</strong> · State: ' . e($d['store_state']) . ' (' . e($d['store_state_code']) . ')</div></div></div>'
-            . '<div class="meta"><h1>' . e($d['title']) . '</h1><table><tr><td>Invoice no</td><td><strong>' . e($d['number'] ?: '—') . '</strong></td></tr><tr><td>Order no</td><td><strong>' . e($d['order_no']) . '</strong></td></tr><tr><td>Date</td><td><strong>' . e($d['date']) . '</strong></td></tr></table>'
+            . '<div class="meta"><h1>' . e($d['title']) . '</h1><table>' . implode('', array_map(fn($m) => '<tr><td>' . e($m[0]) . '</td><td><strong>' . e($m[1]) . '</strong></td></tr>', $d['meta'])) . '</table>'
             . '<span class="pill" style="background:rgb(' . implode(',', $d['status_color']) . ')">' . e($d['status']) . '</span></div></div>'
             . '<div class="body"><div class="cards">'
-            . '<div class="card"><h3>Billed &amp; shipped to</h3><b>' . e($d['customer']) . '</b><div>' . implode('<br>', array_map('e', $d['address'])) . '<br>' . e($d['phone']) . ($d['email'] !== '' ? '<br>' . e($d['email']) : '') . '</div></div>'
-            . '<div class="card"><h3>Payment</h3><b>' . e($d['payment']) . '</b><div>Status: ' . e(ucfirst(strtolower($d['status']))) . ($d['payment_ref'] !== '' ? '<br>Ref: ' . e($d['payment_ref']) : '') . '</div></div>'
-            . '<div class="card"><h3>Supply details</h3><b>' . e($d['place']) . '</b><div>Place of supply<br>Tax: ' . e($d['tax_type']) . '<br>' . count($d['lines']) . ' item' . (count($d['lines']) === 1 ? '' : 's') . ' · ' . $d['qty'] . ' unit' . ($d['qty'] === 1 ? '' : 's') . '</div></div></div>'
+            . implode('', array_map(fn($c) => '<div class="card"><h3>' . e($c[0]) . '</h3><b>' . e($c[1]) . '</b><div>' . implode('<br>', array_map('e', $c[2])) . '</div></div>', $d['cards'])) . '</div>'
             . '<div class="tw"><table class="items"><thead><tr><th class="c">#</th><th>Item</th><th>HSN</th><th class="c">Qty</th><th class="r">Rate</th><th class="r">Taxable</th>' . ($d['inter'] ? '<th class="r">IGST</th>' : '<th class="r">CGST</th><th class="r">SGST</th>') . '<th class="r">Amount</th></tr></thead><tbody>' . $rows . '</tbody></table></div>'
             . '<div class="sum"><div class="words"><h3>Amount in words</h3><p>' . e($d['words']) . '</p><span>All prices include GST. Amounts are in Indian rupees.</span></div>'
-            . '<div class="tot"><div><span>Taxable value</span><span>' . money($d['taxable']) . '</span></div>' . $taxRows . '<div><span>Shipping &amp; handling</span><span>' . ($d['shipping'] > 0 ? money($d['shipping']) : 'Free') . '</span></div>'
-            . ($d['discount'] > 0 ? '<div class="d"><span>Discount applied' . ($d['coupon'] !== '' ? ' (' . e($d['coupon']) . ')' : '') . '</span><span>-' . money($d['discount']) . '</span></div>' : '')
-            . '<div class="g"><span>Grand total</span><span>' . money($d['total']) . '</span></div></div></div>'
-            . '<div class="foot"><div><b>Thank you for shopping with ' . e($d['store']) . '</b>Easy exchange within ' . e($d['exchange_days']) . ' days of delivery. This is a computer-generated invoice and does not need a signature.</div><div>' . e($contact) . '</div></div>'
+            . '<div class="tot"><div><span>Taxable value</span><span>' . money($d['taxable']) . '</span></div>' . $taxRows . implode('', array_map(fn($c) => '<div><span>' . e($c[0]) . '</span><span>' . ($c[1] > 0 ? money($c[1]) : 'Free') . '</span></div>', $d['charges']))
+            . implode('', array_map(fn($n) => '<div class="d"><span>' . e($n[0]) . '</span><span>' . money($n[1]) . '</span></div>', $d['notes']))
+            . '<div class="g"><span>' . e($d['total_label']) . '</span><span>' . money($d['total']) . '</span></div></div></div>'
+            . '<div class="foot"><div><b>' . e($d['foot_title']) . '</b>' . e($d['foot']) . '</div><div>' . e($contact) . '</div></div>'
             . '</div></div></body></html>';
     }
 
@@ -211,7 +251,11 @@ final class Invoice
     /** The invoice as a PDF file (returned as bytes). */
     public static function pdf(array $o, array $items): string
     {
-        $d = self::data($o, $items);
+        return self::pdfDoc(self::data($o, $items));
+    }
+
+    public static function pdfDoc(array $d): string
+    {
         $p = new Pdf($d['title'] . ' ' . ($d['number'] ?: $d['order_no']));
         $L = 36.0;
         $R = Pdf::W - 36.0;
@@ -222,7 +266,7 @@ final class Invoice
         $p->rect(0, 0, Pdf::W, 136, self::CREAM);
         $p->rect(0, 136, Pdf::W, 2.4, self::RED);
         $x = $L;
-        $logo = self::logoJpeg($d['logo_file']);
+        $logo = self::logoJpeg(self::logoFile());
         if ($logo !== '' && $p->image($logo, $L, 24, 88, 88, true)) {
             $x = $L + 104;
         }
@@ -243,9 +287,10 @@ final class Invoice
         $w += $p->font('B', 8.2)->color(self::INK)->text($x + $w, $y, $d['gstin']);
         $p->font('R', 8.2)->color(self::SOFT)->text($x + $w, $y, '  ·  State: ' . $d['store_state'] . ' (' . $d['store_state_code'] . ')');
 
-        $p->font('B', $d['title'] === 'TAX INVOICE' ? 18 : 13.5)->color(self::RED)->text($R, 48, $d['title'], 'R', $d['title'] === 'TAX INVOICE' ? 2.2 : 1.4);
+        $short = strlen($d['title']) <= 11;
+        $p->font('B', $short ? 18 : 13.5)->color(self::RED)->text($R, 48, $d['title'], 'R', $short ? 2.2 : 1.4);
         $my = 66.0;
-        foreach ([['Invoice no', $d['number'] ?: '—'], ['Order no', $d['order_no']], ['Date', $d['date']]] as [$k, $v]) {
+        foreach ($d['meta'] as [$k, $v]) {
             $vw = $p->font('B', 8.8)->color(self::INK)->text($R, $my, $v, 'R');
             $p->font('R', 8.2)->color(self::MUTED)->text($R - max($vw, 74) - 10, $my, $k, 'R');
             $my += 12.6;
@@ -260,9 +305,9 @@ final class Invoice
         $w1 = 205.0;
         $w2 = ($W - $w1 - 2 * $gap) / 2;
         $cards = [
-            [$L, $w1, 'BILLED & SHIPPED TO', $d['customer'], array_merge($d['address'], array_filter([$d['phone'], $d['email']]))],
-            [$L + $w1 + $gap, $w2, 'PAYMENT', $d['payment'], array_filter(['Status: ' . ucfirst(strtolower($d['status'])), $d['payment_ref'] !== '' ? 'Ref: ' . $d['payment_ref'] : ''])],
-            [$L + $w1 + $gap + $w2 + $gap, $w2, 'SUPPLY DETAILS', $d['place'], ['Place of supply', 'Tax: ' . $d['tax_type'], count($d['lines']) . ' item' . (count($d['lines']) === 1 ? '' : 's') . ' · ' . $d['qty'] . ' unit' . ($d['qty'] === 1 ? '' : 's')]],
+            [$L, $w1, ...$d['cards'][0]],
+            [$L + $w1 + $gap, $w2, ...$d['cards'][1]],
+            [$L + $w1 + $gap + $w2 + $gap, $w2, ...$d['cards'][2]],
         ];
         $top = 154.0;
         $p->font('R', 8.3);
@@ -281,7 +326,7 @@ final class Invoice
         }
         foreach ($cards as $c) {
             $p->roundRect($c[0], $top, $c[1], $height, 7, $white, self::LINE, 0.7);
-            $p->font('B', 6.4)->color(self::RED)->text($c[0] + 12, $top + 16, $c[2], 'L', 1.1);
+            $p->font('B', 6.4)->color(self::RED)->text($c[0] + 12, $top + 16, mb_strtoupper($c[2]), 'L', 1.1);
             $cy = $top + 19;
             foreach ($c[3] as $ln) {
                 $cy += 12;
@@ -357,7 +402,7 @@ final class Invoice
             $cell(3, $ty, (string) $l['qty']);
             $cell(4, $ty, money($l['rate'], false));
             $cell(5, $ty, money($l['taxable'], false));
-            $taxCols = $d['inter'] ? [[6, $l['tax'], $l['gst_rate']]] : [[6, $l['tax'] / 2, $l['gst_rate'] / 2], [7, $l['tax'] / 2, $l['gst_rate'] / 2]];
+            $taxCols = $d['inter'] ? [[6, $l['tax'], $l['gst_rate']]] : [[6, self::halves($l['tax'])[0], $l['gst_rate'] / 2], [7, self::halves($l['tax'])[1], $l['gst_rate'] / 2]];
             foreach ($taxCols as [$ci, $amt, $rate]) {
                 $p->font('R', 8.4)->color(self::INK);
                 $cell($ci, $ty, money($amt, false));
@@ -376,12 +421,12 @@ final class Invoice
         if ($d['inter']) {
             $rowsT[] = ['IGST', $d['tax']];
         } else {
-            $rowsT[] = ['CGST', $d['tax'] / 2];
-            $rowsT[] = ['SGST', $d['tax'] / 2];
+            $rowsT[] = ['CGST', self::halves($d['tax'])[0]];
+            $rowsT[] = ['SGST', self::halves($d['tax'])[1]];
         }
-        $rowsT[] = ['Shipping & handling', $d['shipping']];
+        array_push($rowsT, ...$d['charges']);
         $boxW = 232.0;
-        $boxH = 10 + count($rowsT) * 15.5 + ($d['discount'] > 0 ? 14 : 0) + 6 + 30;
+        $boxH = 10 + count($rowsT) * 15.5 + count($d['notes']) * 14 + 6 + 30;
         if ($y + 18 + $boxH > Pdf::H - 92) {
             $p->addPage();
             $y = 30;
@@ -394,23 +439,23 @@ final class Invoice
             $ty += 11;
             $p->font('R', 8.8)->color(self::SOFT)->text($bx + 14, $ty, $k);
             $p->color(self::INK);
-            if ($k === 'Shipping & handling' && $v <= 0) {
+            if ($k === 'Shipping' && $v <= 0) {
                 $p->text($R - 14, $ty, 'Free', 'R');
             } else {
                 $p->money($R - 14, $ty, money($v, false));
             }
             $ty += 4.5;
         }
-        if ($d['discount'] > 0) {
+        foreach ($d['notes'] as [$k, $v]) {
             $ty += 10;
-            $p->font('R', 7.8)->color(self::MUTED)->text($bx + 14, $ty, 'Discount applied' . ($d['coupon'] !== '' ? ' (' . $d['coupon'] . ')' : ''));
-            $p->money($R - 14, $ty, '-' . money($d['discount'], false));
+            $p->font('R', 7.8)->color(self::MUTED)->text($bx + 14, $ty, $k);
+            $p->money($R - 14, $ty, money($v, false));
             $ty += 4;
         }
         $gy = $y + $boxH - 30;
         $p->roundRect($bx, $gy, $boxW, 30, 7, self::RED);
         $p->rect($bx, $gy, $boxW, 12, self::RED);
-        $p->font('B', 10)->color($white)->text($bx + 14, $gy + 19, 'Grand total');
+        $p->font('B', 10)->color($white)->text($bx + 14, $gy + 19, $d['total_label']);
         $p->font('B', 12.5)->money($R - 14, $gy + 19.6, money($d['total'], false));
 
         $wx = $L + 12;
@@ -427,8 +472,8 @@ final class Invoice
         // Footer at the foot of the last page
         $fy = Pdf::H - 66;
         $p->line($L, $fy, $R, $fy, self::LINE, 0.8);
-        $p->font('B', 9.4)->color(self::INK)->text($L, $fy + 17, 'Thank you for shopping with ' . $d['store']);
-        $p->font('R', 7.6)->color(self::MUTED)->text($L, $fy + 29, 'Easy exchange within ' . $d['exchange_days'] . ' days of delivery. This is a computer-generated invoice and does not need a signature.');
+        $p->font('B', 9.4)->color(self::INK)->text($L, $fy + 17, $d['foot_title']);
+        $p->font('R', 7.6)->color(self::MUTED)->text($L, $fy + 29, $d['foot']);
         $contact = array_values(array_filter([$d['store_email'], $d['store_phone'], $d['site']]));
         $cy = $fy + 17;
         foreach (array_slice($contact, 0, 2) as $ln) {
@@ -441,12 +486,17 @@ final class Invoice
     /** Send the PDF to the browser as a download and stop. */
     public static function download(array $o, array $items): never
     {
-        $pdf = self::pdf($o, $items);
+        self::send(self::data($o, $items));
+    }
+
+    public static function send(array $d): never
+    {
+        $pdf = self::pdfDoc($d);
         while (ob_get_level() > 0) {
             ob_end_clean();
         }
         header('Content-Type: application/pdf');
-        header('Content-Disposition: attachment; filename="' . self::filename($o) . '"');
+        header('Content-Disposition: attachment; filename="' . $d['file'] . '"');
         header('Content-Length: ' . strlen($pdf));
         header('Cache-Control: private, no-store');
         header('X-Robots-Tag: noindex');

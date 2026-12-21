@@ -135,8 +135,7 @@ if (is_post()) {
         flash('Sample reels removed.');
     } elseif ($action === 'design') {
         Settings::set('reels_design', json_encode(Reels::cleanDesign((array) ($_POST['d'] ?? [])), JSON_UNESCAPED_UNICODE));
-        $rows = array_map(fn($s) => ['key' => $s['key'], 'enabled' => $s['key'] === 'reels' ? (bool) post('section_on') : $s['enabled']], Storefront::sections());
-        Settings::set('home_sections', json_encode($rows));
+        Storefront::setSection('reels', (bool) post('section_on'));
         audit('reels_design_updated', 'settings');
         flash('Reels section saved.');
         $back = 'reels.php?tab=design';

@@ -1,5 +1,7 @@
 import { Link } from 'react-router'
 import { BASE } from '../lib/api'
+import { media } from '../builder/lib'
+import { usePart } from '../builder/store'
 import { t } from '../i18n'
 
 // Emblem-only mark for small sizes; the full round logo (uploads/brand/logo.jpg) is used in emails, admin login and sharing.
@@ -51,16 +53,19 @@ const SIZES = {
 /** Shared logo: emblem + "SHE IGNITES" wordmark with a small "ACTIVE & CO" line under it. */
 export default function Logo({ size = 'header', light = false, link = true, onClick, stacked = false, className = '' }) {
   const s = SIZES[size] || SIZES.header
-  const body = (
+  const bar = usePart('header', 'bar')
+  const c = (size === 'header' && bar && bar.content) || {}
+  const zoom = c.logo_size && c.logo_size !== 100 ? { zoom: c.logo_size / 100 } : undefined
+  const body = c.logo ? <img src={media(c.logo, 480)} alt="" className="h-11 w-auto max-w-[13rem] object-contain lg:h-[3.25rem]" style={zoom} /> : (
     <>
       <LogoMark className={s.mark} />
-      <span className={`leading-none ${stacked ? 'text-center' : ''}`}>
+      {c.tagline !== false && <span className={`leading-none ${stacked ? 'text-center' : ''}`}>
         <span className={`block whitespace-nowrap font-extrabold italic tracking-tight ${s.word} ${light ? 'text-white' : 'text-brand'}`}>SHE IGNITES</span>
         <span className={`mt-1 whitespace-nowrap font-semibold tracking-[0.34em] ${s.sub} ${light ? 'text-white/60' : 'text-muted'} ${size === 'header' ? 'hidden min-[380px]:block' : 'block'}`}>ACTIVE &amp; CO</span>
-      </span>
+      </span>}
     </>
   )
   const cls = `group flex shrink-0 items-center ${stacked ? 'flex-col gap-3' : 'gap-2.5'} ${className}`
   if (!link) return <span className={cls}>{body}</span>
-  return <Link to="/" onClick={onClick} className={cls} aria-label={t('SHE IGNITES ACTIVE & CO — home')}>{body}</Link>
+  return <Link to="/" onClick={onClick} className={cls} style={c.logo ? undefined : zoom} aria-label={t('SHE IGNITES ACTIVE & CO — home')}>{body}</Link>
 }

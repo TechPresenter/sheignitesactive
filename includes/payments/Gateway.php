@@ -3,6 +3,11 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/integrations/Http.php';
 
+/** The gateway answered clearly that it did not accept the request (so no money moved). */
+final class GatewayRefused extends RuntimeException
+{
+}
+
 /** Shared HTTP helper for payment gateways. */
 abstract class Gateway
 {

@@ -6,6 +6,7 @@ function misc_newsletter(): array
     rate_limit('newsletter', 5, 600);
     $f = require_fields(['email' => ['required' => true, 'type' => 'email', 'max' => 190]]);
     dbq('INSERT INTO newsletter_subscribers (email, source, active, created_at) VALUES (?, ?, 1, ?) ON DUPLICATE KEY UPDATE active = 1', [strtolower($f['email']), str_input('source', 'footer'), now()]);
+    Traffic::note('newsletter');
     return ['message' => 'You are on the list. Welcome to the movement.'];
 }
 
