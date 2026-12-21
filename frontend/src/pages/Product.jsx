@@ -6,7 +6,7 @@ import DetectLocation from '../components/DetectLocation'
 import { LogoPulse } from '../components/Logo'
 import ProductCard, { WishButton } from '../components/ProductCard'
 import VariantPicker, { initialVariant, useVariant } from '../components/VariantPicker'
-import { Breadcrumbs, Button, Carousel, EmptyState, Field, Img, Modal, Notice, PillButton, Portal, Price, QtyStepper, RatingPill, Reveal, SectionHeading, Spinner, StarInput, Stars, Tabs } from '../components/ui'
+import { Accordion, Breadcrumbs, Button, Carousel, EmptyState, Field, Img, Modal, Notice, PillButton, Portal, Price, QtyStepper, RatingPill, Reveal, SectionHeading, Spinner, StarInput, Stars, Tabs } from '../components/ui'
 import { API, api } from '../lib/api'
 import { formatDate, isPincode, money } from '../lib/format'
 import { useAsync, useEscape, useFocusTrap, useLockScroll, useTitle } from '../lib/hooks'
@@ -15,6 +15,10 @@ import { viewItem } from '../lib/analytics'
 import { useCart } from '../context/CartContext'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
+import PageBlocks from '../builder/PageBlocks'
+import { Go, rows, v } from '../builder/lib'
+import Ticket from '../builder/Ticket'
+import { usePart } from '../builder/store'
 import { t } from '../i18n'
 import { tx } from '../i18n/rich'
 
@@ -274,6 +278,46 @@ function Reviews({ slug, onSummary }) {
   )
 }
 
+/* ------------------------------------------------- parts added in the designer */
+function Offers() {
+  const { home, feature } = useStore()
+  const part = usePart('offers', 'product_offers')
+  const c = (part && part.content) || {}
+  const list = ((home.data && home.data.coupons) || []).slice(0, c.limit || 3)
+  if (!feature('coupons') || !list.length) return null
+  return (
+    <div className="mt-5">
+      {v(c, 'title') && <p className="mb-2 text-sm font-semibold text-ink">{v(c, 'title')}</p>}
+      <ul className="no-scrollbar flex gap-3 overflow-x-auto pb-1">{list.map((x) => <li key={x.code} className="w-64 shrink-0"><Ticket coupon={x} /><p className="mt-1 text-xs text-muted">{t('Use code')} <strong className="text-ink">{x.code}</strong></p></li>)}</ul>
+    </div>
+  )
+}
+
+function ShareRow({ name }) {
+  const { success } = useToast()
+  const url = window.location.origin + window.location.pathname
+  const copy = async () => { try { await navigator.clipboard.writeText(url); success(t('Link copied')) } catch { /* clipboard blocked */ } }
+  const btn = 'grid h-9 w-9 place-items-center rounded-full border border-line text-ink transition-colors hover:border-brand hover:text-brand'
+  return (
+    <div className="mt-5 flex items-center gap-2 text-sm font-semibold text-ink">{t('Share')}
+      <Go to={'https://wa.me/?text=' + encodeURIComponent(name + ' ' + url)} className={btn} aria-label="WhatsApp"><Icon name="whatsapp" className="h-4 w-4" /></Go>
+      <Go to={'https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(url)} className={btn} aria-label="Facebook"><Icon name="facebook" className="h-4 w-4" /></Go>
+      <button type="button" onClick={copy} className={btn} aria-label={t('Copy link')}><Icon name="copy" className="h-4 w-4" /></button>
+    </div>
+  )
+}
+
+/** Description, fabric, care and shipping as tabs, one below the other, or folding rows. */
+function Details({ tabs, style }) {
+  if (style === 'stack') return <div className="space-y-8">{tabs.map((x) => <section key={x.key}><h2 className="mb-3 text-lg font-bold">{x.label}</h2>{x.content}</section>)}</div>
+  if (style === 'fold') return <div>{tabs.map((x, i) => <Accordion key={x.key} title={x.label} defaultOpen={i === 0}>{x.content}</Accordion>)}</div>
+  return <Tabs tabs={tabs} />
+}
+
+// the buy box cannot sell without these, so they show even if a design leaves them out
+const NEEDED = ['title', 'price', 'variants', 'buttons']
+const SHAPES = { square: '0px', round: '10px', pill: '999px' }
+
 /* ---------------------------------------------------------------- Page */
 function ProductSkeleton() {
   return (
@@ -413,7 +457,7 @@ export default function Product() {
 
   const badge = (
     <div className="pointer-events-none absolute left-3 top-3 flex flex-col items-start gap-1.5">
-      {p.discount_pct > 0 && <span className="rounded-full bg-brand px-2.5 py-1 text-xs font-bold text-white">{tx('{0}% off', { 0: p.discount_pct })}</span>}
+      {p.discount_pct > 0 && <span data-part="sale_badge" className="sale-tag rounded-full bg-brand px-2.5 py-1 text-xs font-bold text-white">{tx('{0}% off', { 0: p.discount_pct })}</span>}
       {p.new_arrival && <span className="rounded-full bg-night px-2.5 py-1 text-xs font-bold text-white">{t('New')}</span>}
       {p.best_seller && <span className="rounded-full bg-surface px-2.5 py-1 text-xs font-bold text-ink ring-1 ring-line">{t('Bestseller')}</span>}
     </div>
@@ -444,78 +488,101 @@ export default function Product() {
     [cod ? 'cash' : 'shield', cod ? t('Cash on delivery') : t('Secure checkout'), cod ? t('Pay at your door') : t('UPI, cards, net banking')],
   ]
 
+  const part = {
+    category: () => p.category_slug && <Link to={`/shop/${p.category_slug}`} className="text-xs font-semibold text-brand hover:underline">{p.category}</Link>,
+    title: () => <h1 className="mt-1 text-xl font-bold leading-snug text-ink md:text-2xl">{p.name}</h1>,
+    meta: () => (
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+        {reviewsOn && rating ? <a href="#reviews" className="inline-flex items-center gap-2 hover:text-brand"><RatingPill value={rating} /><span className="underline underline-offset-2">{tx('{0} review{1}', { 0: reviewCount, 1: Number(reviewCount) === 1 ? '' : 's' })}</span></a> : null}
+        {(variant && variant.sku) || p.sku ? <span>SKU {variant && variant.sku ? variant.sku : p.sku}</span> : null}
+      </div>
+    ),
+    price: (c) => (
+      <div className="mt-4 border-t border-line pt-4">
+        <div className={c.price_size ? 'p-price' : ''} style={c.price_size ? { '--ps': c.price_size + 'px' } : undefined}><Price price={price} mrp={p.mrp} size="lg" /></div>
+        <p className="mt-0.5 text-xs text-muted">{t('inclusive of all taxes')}</p>
+      </div>
+    ),
+    viewers: () => <LiveViewers key={p.slug} slug={p.slug} />,
+    short: () => p.short_desc && <p className="mt-4 text-sm leading-relaxed text-ink-soft">{p.short_desc}</p>,
+    offers: () => <Offers />,
+    variants: () => (
+      <div id="variant-box" className="mt-5">
+        {hasVariants && <VariantPicker product={p} value={choice} onChange={(x) => { setChoice(x); setSizeError(''); setQty(1) }} onSizeGuide={() => setGuide(true)} error={sizeError} />}
+      </div>
+    ),
+    stock: () => variant && stock > 0 && stock <= 5 && <p className="mt-3 flex items-center gap-2 text-sm font-semibold text-brand"><Icon name="clock" className="h-4 w-4" />{t('Only')} {stock} {t('left in this size')}</p>,
+    qty: () => (
+      <div className="mt-5 flex items-center gap-3">
+        <span className="text-sm font-semibold text-ink">{t('Quantity')}</span>
+        <QtyStepper value={qty} onChange={setQty} max={maxQty} />
+      </div>
+    ),
+    buttons: (c) => {
+      const look = { height: c.btn_h && c.btn_h !== 52 ? c.btn_h : undefined, borderRadius: SHAPES[c.shape] }
+      const buyOn = available && c.buy_on !== false
+      const buy = v(c, 'buy') || t('Buy now')
+      return (
+        <div>
+          <div ref={buyBox} className="mt-5 flex items-stretch gap-2.5">
+            <button type="button" onClick={addToBag} disabled={!available} style={look} className={`flex h-13 min-w-0 flex-1 items-center justify-center gap-2 rounded-full px-5 text-[0.95rem] font-bold text-white shadow-soft transition-colors disabled:opacity-50 ${added ? 'bg-ok' : 'bg-brand hover:bg-brand-dark'}`}>
+              {added ? <><Icon name="check" className="h-5 w-5" strokeWidth={2.6} />{t('Added to bag')}</> : <><Icon name="bag" className="h-5 w-5" />{available ? v(c, 'add') || t('Add to bag') : t('Sold out')}</>}
+            </button>
+            {buyOn && <button type="button" onClick={buyNow} style={look} className="group hidden h-13 shrink-0 items-center gap-1.5 rounded-full border border-brand px-6 text-[0.95rem] font-bold text-brand transition-colors hover:bg-brand hover:text-white sm:flex">{buy}<Icon name="arrow-right" className="nudge h-4 w-4" strokeWidth={2} /></button>}
+            {feature('wishlist') && <WishButton product={p} className="h-13 w-13 shrink-0 rounded-full border border-line hover:border-brand" iconClass="h-5 w-5" />}
+          </div>
+          {buyOn && <button type="button" onClick={buyNow} style={look} className="mt-2.5 flex h-12 w-full items-center justify-center gap-1.5 rounded-full border border-brand text-[0.95rem] font-bold text-brand transition-colors hover:bg-brand hover:text-white sm:hidden">{buy}<Icon name="arrow-right" className="h-4 w-4" strokeWidth={2} /></button>}
+        </div>
+      )
+    },
+    pincode: () => <div className="mt-5"><PinCheck /></div>,
+    assurances: (c) => {
+      const own = rows(c, 'assurances').filter((x) => x.title).map((x) => [x.icon || 'check', v(x, 'title'), v(x, 'text')])
+      const list = own.length ? own : assurances
+      return (
+        <ul className="mt-3 grid gap-2.5 text-center" style={{ gridTemplateColumns: `repeat(${Math.min(3, list.length)}, minmax(0, 1fr))` }}>
+          {list.map(([icon, title, d]) => (
+            <li key={title} className="bx-card rounded-2xl bg-tile px-2 py-3.5">
+              <Icon name={icon} className="mx-auto h-5 w-5 text-brand" />
+              <p className="mt-1.5 text-xs font-semibold leading-tight text-ink">{title}</p>
+              <p className="mt-0.5 text-[0.68rem] leading-tight text-muted">{d}</p>
+            </li>
+          ))}
+        </ul>
+      )
+    },
+    share: () => <ShareRow name={p.name} />,
+    text: (c, x) => v(x, 'text') && <p className="mt-4 whitespace-pre-line text-sm leading-relaxed text-ink-soft">{v(x, 'text')}</p>,
+  }
+  const buyParts = (c) => {
+    const seen = new Set()
+    const list = rows(c, 'parts').filter((x) => part[x.part] && (x.on !== false || NEEDED.includes(x.part)) && (x.part === 'text' || (!seen.has(x.part) && seen.add(x.part))))
+    return [...list, ...NEEDED.filter((k) => !seen.has(k)).map((k) => ({ part: k }))]
+  }
+
   return (
     <>
-      <div className="container-x pb-10 pt-4 md:pt-5">
-        <Breadcrumbs items={[{ label: t('Home'), to: '/' }, { label: t('Shop'), to: '/shop' }, ...(p.category_slug ? [{ label: p.category, to: `/shop/${p.category_slug}` }] : []), { label: p.name }]} />
-
-        <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-[1.05fr_.95fr] lg:gap-10">
-          <Gallery images={p.images || []} name={p.name} badge={badge} />
-
-          <div className="min-w-0">
-            {p.category_slug && <Link to={`/shop/${p.category_slug}`} className="text-xs font-semibold text-brand hover:underline">{p.category}</Link>}
-            <h1 className="mt-1 text-xl font-bold leading-snug text-ink md:text-2xl">{p.name}</h1>
-
-            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-              {reviewsOn && rating ? <a href="#reviews" className="inline-flex items-center gap-2 hover:text-brand"><RatingPill value={rating} /><span className="underline underline-offset-2">{tx('{0} review{1}', { 0: reviewCount, 1: Number(reviewCount) === 1 ? '' : 's' })}</span></a> : null}
-              {(variant && variant.sku) || p.sku ? <span>SKU {variant && variant.sku ? variant.sku : p.sku}</span> : null}
+      <PageBlocks page="product" native={{
+        p_main: (c) => (
+          <div className="container-x pb-5 pt-4 md:pt-5">
+            {c.crumbs !== false && <Breadcrumbs items={[{ label: t('Home'), to: '/' }, { label: t('Shop'), to: '/shop' }, ...(p.category_slug ? [{ label: p.category, to: `/shop/${p.category_slug}` }] : []), { label: p.name }]} />}
+            <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-[var(--split)] lg:gap-10" style={{ '--split': c.side === 'right' ? `minmax(0,${100 - (c.split || 52)}fr) minmax(0,${c.split || 52}fr)` : `minmax(0,${c.split || 52}fr) minmax(0,${100 - (c.split || 52)}fr)` }}>
+              <div className={`min-w-0 ${c.side === 'right' ? 'lg:order-2' : ''}`}><Gallery images={p.images || []} name={p.name} badge={badge} /></div>
+              <div className={`min-w-0 ${c.sticky ? 'lg:sticky lg:top-36 lg:self-start' : ''}`}>{buyParts(c).map((x, i) => <div key={x.part === 'text' ? 'text' + i : x.part} className="contents">{part[x.part](c, x)}</div>)}</div>
             </div>
-
-            <div className="mt-4 border-t border-line pt-4">
-              <Price price={price} mrp={p.mrp} size="lg" />
-              <p className="mt-0.5 text-xs text-muted">{t('inclusive of all taxes')}</p>
-            </div>
-            <LiveViewers key={p.slug} slug={p.slug} />
-
-            {p.short_desc && <p className="mt-4 text-sm leading-relaxed text-ink-soft">{p.short_desc}</p>}
-
-            <div id="variant-box" className="mt-5">
-              {hasVariants && <VariantPicker product={p} value={choice} onChange={(v) => { setChoice(v); setSizeError(''); setQty(1) }} onSizeGuide={() => setGuide(true)} error={sizeError} />}
-            </div>
-
-            {variant && stock > 0 && stock <= 5 && <p className="mt-3 flex items-center gap-2 text-sm font-semibold text-brand"><Icon name="clock" className="h-4 w-4" />{t('Only')} {stock} {t('left in this size')}</p>}
-
-            <div className="mt-5 flex items-center gap-3">
-              <span className="text-sm font-semibold text-ink">{t('Quantity')}</span>
-              <QtyStepper value={qty} onChange={setQty} max={maxQty} />
-            </div>
-
-            <div ref={buyBox} className="mt-5 flex items-stretch gap-2.5">
-              <button type="button" onClick={addToBag} disabled={!available} className={`flex h-13 min-w-0 flex-1 items-center justify-center gap-2 rounded-full px-5 text-[0.95rem] font-bold text-white shadow-soft transition-colors disabled:opacity-50 ${added ? 'bg-ok' : 'bg-brand hover:bg-brand-dark'}`}>
-                {added ? <><Icon name="check" className="h-5 w-5" strokeWidth={2.6} />{t('Added to bag')}</> : <><Icon name="bag" className="h-5 w-5" />{available ? t('Add to bag') : t('Sold out')}</>}
-              </button>
-              {available && <button type="button" onClick={buyNow} className="group hidden h-13 shrink-0 items-center gap-1.5 rounded-full border border-brand px-6 text-[0.95rem] font-bold text-brand transition-colors hover:bg-brand hover:text-white sm:flex">{t('Buy now')}<Icon name="arrow-right" className="nudge h-4 w-4" strokeWidth={2} /></button>}
-              {feature('wishlist') && <WishButton product={p} className="h-13 w-13 shrink-0 rounded-full border border-line hover:border-brand" iconClass="h-5 w-5" />}
-            </div>
-            {available && <button type="button" onClick={buyNow} className="mt-2.5 flex h-12 w-full items-center justify-center gap-1.5 rounded-full border border-brand text-[0.95rem] font-bold text-brand transition-colors hover:bg-brand hover:text-white sm:hidden">{t('Buy now')}<Icon name="arrow-right" className="h-4 w-4" strokeWidth={2} /></button>}
-
-            <div className="mt-5"><PinCheck /></div>
-
-            <ul className="mt-3 grid grid-cols-3 gap-2.5 text-center">
-              {assurances.map(([icon, t, d]) => (
-                <li key={t} className="rounded-2xl bg-tile px-2 py-3.5">
-                  <Icon name={icon} className="mx-auto h-5 w-5 text-brand" />
-                  <p className="mt-1.5 text-xs font-semibold leading-tight text-ink">{t}</p>
-                  <p className="mt-0.5 text-[0.68rem] leading-tight text-muted">{d}</p>
-                </li>
-              ))}
-            </ul>
           </div>
-        </div>
-
-        <Reveal className="mt-10 rounded-2xl border border-line bg-surface p-5 md:p-6"><Tabs key={p.id} tabs={tabs} /></Reveal>
-      </div>
-
-      {reviewsOn && <Reviews slug={slug} onSummary={setSummary} />}
-
-      {related.data && related.data.length > 0 && (
-        <section className="container-x py-8 md:py-10" aria-label={t('You may also like')}>
-          <SectionHeading title={t('You may also like')} to={p.category_slug ? `/shop/${p.category_slug}` : '/shop'} />
-          <Carousel stagger label={t('Related products')}>
-            {related.data.map((r) => <div key={r.id} className="w-[46vw] shrink-0 snap-start sm:w-[14.6rem]"><ProductCard product={r} className="h-full" /></div>)}
-          </Carousel>
-        </section>
-      )}
+        ),
+        p_tabs: (c) => <div className="container-x pb-10 pt-5"><Reveal className="bx-card rounded-2xl border border-line bg-surface p-5 md:p-6"><Details key={p.id} tabs={tabs} style={c.style} /></Reveal></div>,
+        p_reviews: () => reviewsOn && <Reviews slug={slug} onSummary={setSummary} />,
+        p_related: (c) => related.data && related.data.length > 0 && (
+          <section className="container-x py-8 md:py-10" aria-label={v(c, 'title')}>
+            <SectionHeading title={v(c, 'title')} to={p.category_slug ? `/shop/${p.category_slug}` : '/shop'} />
+            {c.layout === 'grid'
+              ? <Reveal stagger className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">{related.data.slice(0, c.limit || 8).map((r) => <ProductCard key={r.id} product={r} className="h-full" />)}</Reveal>
+              : <Carousel stagger label={t('Related products')}>{related.data.slice(0, c.limit || 8).map((r) => <div key={r.id} className="w-[46vw] shrink-0 snap-start sm:w-[14.6rem]"><ProductCard product={r} className="h-full" /></div>)}</Carousel>}
+          </section>
+        ),
+      }} />
 
       {/* Sticky mobile add-to-bag bar */}
       <div className={`fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface px-4 pt-2.5 shadow-lift transition-transform duration-300 lg:hidden ${stuck ? 'translate-y-0' : 'translate-y-full'}`} style={{ paddingBottom: 'max(0.625rem, env(safe-area-inset-bottom))' }} aria-hidden={!stuck} inert={!stuck}>

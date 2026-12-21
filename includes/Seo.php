@@ -181,10 +181,35 @@ final class Seo
         return true;
     }
 
+    /** Fonts of the active storefront style. */
+    public static function styleFonts(): string
+    {
+        return Storefront::style() === 'studio' ? '<link href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&family=Outfit:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@1,600;1,700&display=swap" rel="stylesheet">' : '';
+    }
+
+    /** Published page designs for the storefront script, and the fonts they use. */
+    public static function design(): string
+    {
+        try {
+            $json = json_encode(Builder::boot(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
+            $out = '';
+            foreach (Builder::usedFonts() as $url) {
+                $out .= "\n    <link href=\"" . e($url) . '" rel="stylesheet">';
+            }
+            return $out . "\n    <script>window.__SI_DESIGN__=" . $json . '</script>';
+        } catch (Throwable $e) {
+            error_log('[designer] ' . $e->getMessage());
+            return '';
+        }
+    }
+
     /** Verification tags, analytics pixels, custom CSS and the owner's custom head code. */
     public static function headCode(): string
     {
         $out = [];
+        if ($fonts = self::styleFonts()) {
+            $out[] = $fonts;
+        }
         if ($v = Settings::get('gsc_verification')) {
             $out[] = '<meta name="google-site-verification" content="' . e((string) $v) . '">';
         }

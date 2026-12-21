@@ -26,11 +26,14 @@ try {
         $path = '';
     }
     $meta = Seo::forPath($path);
+    Traffic::crawler();
+    // Preview inside the visual designer: no analytics and no custom scripts
+    $editing = isset($_GET['si_edit']);
     http_response_code($meta['status']);
-    $html = preg_replace('~<html lang="[^"]*"~', '<html lang="' . (lang() === 'hi' ? 'hi-IN' : 'en-IN') . '"', $html, 1);
+    $html = preg_replace('~<html lang="[^"]*"~', '<html lang="' . (lang() === 'hi' ? 'hi-IN' : 'en-IN') . '" data-style="' . Storefront::style() . '"', $html, 1);
     $html = preg_replace('~<title>.*?</title>~s', '<title>' . e($meta['title']) . '</title>', $html, 1);
     $html = preg_replace('~<meta name="description"[^>]*>\s*~', '', $html, 1);
-    $html = str_replace(['<!--SEO-->', '<!--HEAD_CODE-->', '<!--BODY_CODE-->'], [Seo::headTags($meta), Seo::headCode(), Seo::bodyCode()], $html);
+    $html = str_replace(['<!--SEO-->', '<!--HEAD_CODE-->', '<!--BODY_CODE-->'], [Seo::headTags($meta), ($editing ? Seo::styleFonts() : Seo::headCode()) . Seo::design(), $editing ? '' : Seo::bodyCode()], $html);
 } catch (Throwable $e) {
     error_log('[storefront] ' . $e->getMessage());
     $html = str_replace(['<!--SEO-->', '<!--HEAD_CODE-->', '<!--BODY_CODE-->'], '', $html);

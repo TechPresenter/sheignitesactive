@@ -8,7 +8,7 @@ const SALE_SQL = "o.payment_status IN ('paid','cod') AND o.status NOT IN ('cance
 
 function sales_totals(string $from, string $to): array
 {
-    $r = db_row('SELECT COUNT(*) AS orders, COALESCE(SUM(o.total),0) AS revenue, COALESCE(SUM(o.discount),0) AS discount, COALESCE(SUM(o.tax),0) AS tax, COALESCE(SUM(o.shipping_fee + o.cod_fee),0) AS shipping, COUNT(DISTINCT o.email) AS buyers FROM orders o WHERE ' . SALE_SQL . ' AND DATE(o.created_at) BETWEEN ? AND ?', [$from, $to]);
+    $r = db_row('SELECT COUNT(*) AS orders, COALESCE(SUM(o.total),0) AS revenue, COALESCE(SUM(o.discount),0) AS discount, COALESCE(SUM(o.tax),0) AS tax, COALESCE(SUM(' . Upgrade::feesSql() . '),0) AS shipping, COUNT(DISTINCT o.email) AS buyers FROM orders o WHERE ' . SALE_SQL . ' AND DATE(o.created_at) BETWEEN ? AND ?', [$from, $to]);
     $units = (int) db_val('SELECT COALESCE(SUM(i.qty),0) FROM order_items i JOIN orders o ON o.id = i.order_id WHERE ' . SALE_SQL . ' AND DATE(o.created_at) BETWEEN ? AND ?', [$from, $to]);
     return [
         'orders' => (int) $r['orders'], 'revenue' => (float) $r['revenue'], 'discount' => (float) $r['discount'], 'tax' => (float) $r['tax'],

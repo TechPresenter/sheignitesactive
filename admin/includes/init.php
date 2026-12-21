@@ -28,11 +28,14 @@ const ADMIN_NAV = [
     'Overview' => [
         ['index.php',      'Dashboard',     'home',     'dashboard'],
         ['analytics.php',  'Analytics',     'chart',    'analytics'],
+        ['traffic.php',    'Website traffic', 'globe',  'analytics'],
         ['reports.php',    'Reports',       'report',   'analytics'],
     ],
     'Sales' => [
         ['orders.php',     'Orders',        'bag',      'orders'],
         ['carts.php',      'Abandoned carts', 'cart',   'orders'],
+        ['returns.php',    'Returns',       'refresh',  'returns'],
+        ['refunds.php',    'Refunds',       'rupee',    'refunds'],
         ['customers.php',  'Customers',     'users',    'customers'],
         ['reviews.php',    'Reviews',       'star',     'reviews'],
         ['messages.php',   'Enquiries',     'mail',     'messages'],
@@ -52,7 +55,8 @@ const ADMIN_NAV = [
         ['seo.php',        'SEO',           'search',   'marketing'],
     ],
     'Storefront' => [
-        ['customize.php',  'Customize',     'brush',    'storefront'],
+        ['builder.php',    'Designer',      'brush',    'storefront'],
+        ['customize.php',  'Customize',     'image',      'storefront'],
         ['design.php',     'Product design', 'grid',    'storefront'],
         ['features.php',   'Features',      'toggle',   'storefront'],
         ['pages.php',      'Pages & policies', 'file',  'storefront'],
@@ -75,8 +79,8 @@ const ADMIN_NAV = [
 
 /** Areas each role may open. Owner can open everything. */
 const ROLE_AREAS = [
-    'manager' => ['dashboard', 'analytics', 'orders', 'customers', 'reviews', 'messages', 'catalog', 'inventory', 'marketing', 'storefront', 'settings'],
-    'staff'   => ['dashboard', 'orders', 'customers', 'reviews', 'messages', 'inventory'],
+    'manager' => ['dashboard', 'analytics', 'orders', 'returns', 'refunds', 'customers', 'reviews', 'messages', 'catalog', 'inventory', 'marketing', 'storefront', 'settings'],
+    'staff'   => ['dashboard', 'orders', 'returns', 'refunds', 'customers', 'reviews', 'messages', 'inventory'],
 ];
 
 /* ------------------------------------------------------------------ Auth */
@@ -123,6 +127,7 @@ function require_admin(string $area = ''): array
         unset($_SESSION['admin_out']);
         redirect('login.php' . ($why !== '' ? '?out=' . urlencode($why) : ''));
     }
+    Upgrade::runIfNeeded();     // new files on a host without a shell: bring the database up to date once
     // When the owner requires two-step sign-in, an admin without it can only reach the page that sets it up.
     if (Security::cfg()['require_admin_2fa'] && (int) ($u['totp_enabled'] ?? 0) !== 1 && !in_array(basename((string) ($_SERVER['SCRIPT_NAME'] ?? '')), ['profile.php', 'logout.php', 'ping.php'], true)) {
         flash('Two-step sign-in is required for every admin. Set it up below to continue.', 'warn');
@@ -276,7 +281,7 @@ function status_badge(?string $status): string
         'cancelled', 'failed', 'rejected', 'returned', 'refunded', 'abandoned' => 'red',
         default => 'grey',
     };
-    return badge(ucfirst(str_replace('_', ' ', (string) $status)), $tone);
+    return badge($status === 'cod' ? 'COD' : ucfirst(str_replace('_', ' ', (string) $status)), $tone);
 }
 
 function field(string $name, string $label, mixed $value = '', array $o = []): string
@@ -374,32 +379,57 @@ function tabs(array $tabs, string $current): string
     return $html . '</div>';
 }
 
-/** Date range from ?from=&to= or ?range=7|30|90|365 (default 30 days). Returns [from, to, days]. */
+/**
+ * Date range from ?from=&to= or ?range=today|yesterday|7|30|90|365 (default $defaultDays).
+ * Both ends are whole days, so "yesterday" ends at 23:59:59. Dates that do not exist are ignored, swapped ones are put right.
+ * With $defaultDays = 0 the default is "all dates": from and to come back as '' (no limit) and days as 0.
+ * Returns [from, to, days, key of the choice in use].
+ */
 function date_range(int $defaultDays = 30): array
 {
-    $to = preg_match('/^\d{4}-\d{2}-\d{2}$/', get('to')) ? get('to') : date('Y-m-d');
-    $range = (int) get('range', (string) $defaultDays) ?: $defaultDays;
-    $from = preg_match('/^\d{4}-\d{2}-\d{2}$/', get('from')) ? get('from') : date('Y-m-d', strtotime($to . ' -' . ($range - 1) . ' days'));
-    if ($from > $to) {
-        [$from, $to] = [$to, $from];
+    $date = fn(string $k): string => preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', get($k), $m) && (int) $m[1] >= 1900 && checkdate((int) $m[2], (int) $m[3], (int) $m[1]) ? get($k) : '';
+    [$from, $to, $range] = [$date('from'), $date('to'), get('range')];
+    $n = ctype_digit($range) ? min((int) $range, 3650) : 0;
+    if ($from !== '' || $to !== '') {
+        $key = 'custom';
+        $to = $to ?: max($from, date('Y-m-d'));
+        $back = $n ?: $defaultDays;
+        if ($from === '' && $back > 0) {
+            $from = date('Y-m-d', strtotime($to . ' -' . ($back - 1) . ' days'));
+        }
+        if ($from > $to) {
+            [$from, $to] = [$to, $from];
+        }
+    } elseif ($range === 'today' || $range === 'yesterday') {
+        $key = $range;
+        $from = $to = date('Y-m-d', strtotime($range));
+    } else {
+        $n = $n ?: $defaultDays;
+        $key = $n ? (string) $n : 'all';
+        [$from, $to] = $n ? [date('Y-m-d', strtotime('-' . ($n - 1) . ' days')), date('Y-m-d')] : ['', ''];
     }
-    $days = (int) round((strtotime($to) - strtotime($from)) / 86400) + 1;
-    return [$from, $to, $days];
+    $days = $from === '' ? 0 : (int) round((strtotime($to) - strtotime($from)) / 86400) + 1;
+    return [$from, $to, $days, $key];
 }
 
-function range_picker(string $from, string $to): string
+/** Quick choices plus custom dates, for the range returned by date_range(). $all adds an "All" choice for pages whose default is every date. */
+function range_picker(string $from, string $to, bool $all = false): string
 {
-    $cur = (int) get('range', '0');
-    $html = '<form class="range" method="get">';
+    $cur = date_range($all ? 0 : 30)[3];
+    $html = '<form class="range" method="get" aria-label="Date range">';
     foreach ($_GET as $k => $v) {
         if (!in_array($k, ['from', 'to', 'range', 'page'], true) && is_scalar($v)) {
-            $html .= '<input type="hidden" name="' . e($k) . '" value="' . e((string) $v) . '">';
+            $html .= '<input type="hidden" name="' . e((string) $k) . '" value="' . e((string) $v) . '">';
         }
     }
-    foreach ([7 => '7 days', 30 => '30 days', 90 => '90 days', 365 => '12 months'] as $d => $label) {
-        $html .= '<a class="chip' . ($cur === $d || ($cur === 0 && $d === 30 && get('from') === '') ? ' on' : '') . '" href="' . e(url_with(['range' => $d, 'from' => null, 'to' => null, 'page' => null])) . '">' . $label . '</a>';
+    $choices = ($all ? ['all' => 'All'] : []) + ['today' => 'Today', 'yesterday' => 'Yesterday', '7' => '7 days', '30' => '30 days', '90' => '90 days', '365' => '12 months'];
+    foreach ($choices as $k => $label) {
+        $on = $cur === (string) $k;
+        $html .= '<a class="chip' . ($on ? ' on' : '') . '"' . ($on ? ' aria-current="true"' : '') . ' href="' . e(url_with(['range' => $k === 'all' ? null : $k, 'from' => null, 'to' => null, 'page' => null])) . '">' . $label . '</a>';
     }
-    return $html . '<input type="date" name="from" value="' . e($from) . '"><span>to</span><input type="date" name="to" value="' . e($to) . '"><button class="btn btn-sm">Apply</button></form>';
+    $on = $cur === 'custom';
+    return $html . '<details class="range-custom"' . ($on ? ' open' : '') . '><summary class="chip' . ($on ? ' on' : '') . '">' . icon('clock', 14) . ' Custom</summary>'
+        . '<div class="range-dates"><input type="date" name="from" value="' . e($from) . '" aria-label="From date"><span>to</span><input type="date" name="to" value="' . e($to) . '" aria-label="To date"><button class="btn btn-sm btn-dark">Apply</button></div></details></form>';
 }
 
 /* ------------------------------------------------------------------ Layout */
@@ -417,6 +447,8 @@ function layout_start(string $title, string $active, array $o = []): void
             'messages.php'  => (int) db_val("SELECT COUNT(*) FROM contact_messages WHERE status = 'new'"),
             'inventory.php' => (int) db_val('SELECT COUNT(*) FROM product_variants v JOIN products p ON p.id = v.product_id WHERE p.active = 1 AND v.stock <= ' . (int) Settings::get('low_stock_threshold', 5)),
             'carts.php'     => (int) db_val("SELECT COUNT(*) FROM carts WHERE status = 'abandoned'"),
+            'returns.php'   => Upgrade::ready() ? (int) db_val("SELECT COUNT(*) FROM return_requests WHERE status IN ('requested', 'received')") : 0,
+            'refunds.php'   => Upgrade::ready() ? (int) db_val("SELECT COUNT(*) FROM refunds WHERE status IN ('pending', 'failed')") : 0,
         ];
     } catch (Throwable) {
     }

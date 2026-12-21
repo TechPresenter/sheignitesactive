@@ -22,7 +22,7 @@ $path = api_path();
 if (Security::blocked()) {
     json_fail('Access from this network address is blocked.', 403);
 }
-if (Security::cfg()['api_throttle'] && !preg_match('#^(payments/(cashfree|razorpay)/webhook|cron/run|health)$#', $path)) {
+if (Security::cfg()['api_throttle'] && !preg_match('#^(payments/(cashfree|razorpay)/webhook|cron/run|health|visit)$#', $path)) {
     $wait = Security::throttle('api', Security::cfg()['api_per_minute'], 60);
     if ($wait > 0) {
         header('Retry-After: ' . $wait);
@@ -38,6 +38,7 @@ if ($method === 'GET' && $path !== 'cart/restore' && !str_starts_with($path, 'ge
 
 $routes = [
     ['GET',  '#^home$#',                               'home.php',      'home_index'],
+    ['GET',  '#^layout$#',                             'home.php',      'home_layout'],
     ['GET',  '#^settings$#',                           'home.php',      'home_settings'],
     ['GET',  '#^categories$#',                         'catalog.php',   'catalog_categories'],
     ['GET',  '#^products$#',                           'catalog.php',   'catalog_products'],
@@ -95,10 +96,15 @@ $routes = [
     ['POST', '#^orders/([A-Z0-9]+)/cancel$#',          'orders.php',    'orders_cancel'],
     ['POST', '#^orders/([A-Z0-9]+)/pay$#',             'payments.php',  'payments_retry'],
     ['GET',  '#^orders/([A-Z0-9]+)/invoice$#',         'orders.php',    'orders_invoice'],
+    ['GET',  '#^orders/([A-Z0-9]+)/returns$#',         'orders.php',    'orders_return_options'],
+    ['POST', '#^orders/([A-Z0-9]+)/returns$#',         'orders.php',    'orders_return_create'],
+    ['POST', '#^orders/([A-Z0-9]+)/returns/([A-Z0-9]+)/cancel$#', 'orders.php', 'orders_return_cancel'],
+    ['GET',  '#^orders/([A-Z0-9]+)/credit-notes/(\d+)$#', 'orders.php', 'orders_credit_note'],
     ['POST', '#^payments/cashfree/verify$#',           'payments.php',  'payments_cashfree_verify'],
     ['POST', '#^payments/razorpay/verify$#',           'payments.php',  'payments_razorpay_verify'],
     ['POST', '#^payments/cashfree/webhook$#',          'payments.php',  'payments_cashfree_webhook'],
     ['POST', '#^payments/razorpay/webhook$#',          'payments.php',  'payments_razorpay_webhook'],
+    ['POST', '#^visit$#',                              'visit.php',     'visit_collect'],
     ['POST', '#^newsletter$#',                         'misc.php',      'misc_newsletter'],
     ['GET',  '#^cron/run$#',                           'misc.php',      'misc_cron'],
     ['GET',  '#^health$#',                             'misc.php',      'misc_health'],

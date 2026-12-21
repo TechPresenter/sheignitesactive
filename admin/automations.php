@@ -74,7 +74,7 @@ if (is_post()) {
             $vars['name'] = $me['name'];
             $vars['first_name'] = explode(' ', $me['name'])[0];
             $subject = Automation::render((string) $a['subject'], $vars, false);
-            Mailer::queue($me['email'], '[Test] ' . $subject, Mailer::layout($subject, Automation::render((string) $a['body_html'], $vars, true)), $me['name'], 'automation:test');
+            Mailer::queue($me['email'], '[Test] ' . $subject, Mailer::layout($subject, Automation::render((string) $a['body_html'], $vars, true), (string) $a['key']), $me['name'], 'automation:test');
             flash('Test email queued to ' . e($me['email']) . (cfg('mail.enabled') ? '.' : '. It will be delivered once SMTP is switched on.'));
         } else {
             flash('Test sends are available for email automations. WhatsApp templates can be tested from Snapkio.', 'info');
@@ -105,7 +105,7 @@ $pending = (int) db_val("SELECT COUNT(*) FROM automation_jobs WHERE status = 'pe
 layout_start($a ? 'Edit automation' : 'Automations', 'automations.php', [
     'subtitle' => $a ? e($a['name']) . ' · triggered when: ' . e(strtolower(Automation::EVENTS[$a['trigger_event']] ?? $a['trigger_event'])) : 'Emails and WhatsApp messages that send themselves when something happens in the store.',
     'actions' => $a ? '<a class="btn" href="automations.php">' . icon('x', 16) . ' Back to all automations</a>'
-        : '<form method="post">' . csrf_field() . '<input type="hidden" name="action" value="run_due"><button class="btn">' . icon('refresh', 16) . ' Run due jobs now' . ($pending ? ' (' . $pending . ')' : '') . '</button></form>',
+        : '<a class="btn" href="builder.php?page=emails">' . icon('brush', 16) . ' Design the emails</a> <form method="post">' . csrf_field() . '<input type="hidden" name="action" value="run_due"><button class="btn">' . icon('refresh', 16) . ' Run due jobs now' . ($pending ? ' (' . $pending . ')' : '') . '</button></form>',
 ]);
 
 if ($a):
@@ -148,7 +148,7 @@ if ($a):
     <div class="card">
       <div class="card-head"><div><h3>Preview</h3><p>Saved version, filled with your most recent order and cart.</p></div></div>
       <p style="margin:0 0 10px"><span class="muted">Subject:</span> <b><?= e(Automation::render((string) $a['subject'], $vars, false)) ?></b></p>
-      <iframe class="preview-frame" sandbox title="Email preview" style="height:520px" srcdoc="<?= e(Mailer::layout('Preview', Automation::render((string) $a['body_html'], $vars, true))) ?>"></iframe>
+      <iframe class="preview-frame" sandbox title="Email preview" style="height:520px" srcdoc="<?= e(Mailer::layout('Preview', Automation::render((string) $a['body_html'], $vars, true), (string) $a['key'])) ?>"></iframe>
     </div>
     <?php else: ?>
     <div class="card">

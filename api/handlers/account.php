@@ -139,8 +139,13 @@ function account_password(): array
 function account_orders(): array
 {
     $c = require_customer();
-    $orders = db_all('SELECT order_no, status, payment_status, payment_method, total, created_at, shipped_at, delivered_at, courier, tracking_no, tracking_url FROM orders WHERE customer_id = ? ORDER BY id DESC LIMIT 50', [$c['id']]);
+    $orders = db_all('SELECT id, order_no, status, payment_status, payment_method, total, created_at, shipped_at, delivered_at, courier, tracking_no, tracking_url FROM orders WHERE customer_id = ? ORDER BY id DESC LIMIT 50', [$c['id']]);
     foreach ($orders as &$o) {
+        if (Upgrade::ready()) {
+            $o['can_return'] = Returns::blocked($o) === null;
+            $o['return_status'] = array_map(fn($r) => ['type' => $r['type'], 'status' => $r['status']], db_all('SELECT type, status FROM return_requests WHERE order_id = ? ORDER BY id DESC LIMIT 1', [$o['id']]))[0] ?? null;
+        }
+        unset($o['id']);
         $o['total'] = (float) $o['total'];
         $o['items'] = db_all('SELECT name, size, color, qty, price, total, image FROM order_items WHERE order_id = (SELECT id FROM orders WHERE order_no = ?)', [$o['order_no']]);
         foreach ($o['items'] as &$it) {
@@ -166,6 +171,9 @@ function account_address_save(): array
         'city' => ['required' => true, 'max' => 80], 'state' => ['required' => true, 'max' => 80],
         'pincode' => ['required' => true, 'type' => 'pincode'], 'label' => ['max' => 40],
     ]);
+    if (!in_array(strtoupper(trim((string) input('country', ''))), ['', 'IN', 'INDIA'], true)) {
+        throw new ApiError('We deliver within India only.', 422, ['country' => 'We deliver within India only.']);
+    }
     $id = (int) input('id', 0);
     $isDefault = input('is_default') ? 1 : 0;
     $data = $f + ['is_default' => $isDefault];

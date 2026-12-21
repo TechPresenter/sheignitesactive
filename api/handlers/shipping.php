@@ -18,6 +18,10 @@ function shipping_shiprocket_webhook(): array
     $data = json_decode(file_get_contents('php://input') ?: '', true) ?: [];
     $awb = (string) ($data['awb'] ?? '');
     $status = (string) ($data['current_status'] ?? '');
+    if ($awb !== '' && Upgrade::ready() && ($r = db_row('SELECT * FROM return_requests WHERE awb = ?', [$awb]))) {
+        Shiprocket::returnStatus($r, $status);     // a parcel on its way back to us, not the order itself
+        return ['received' => true];
+    }
     $o = $awb !== '' ? db_row('SELECT * FROM orders WHERE tracking_no = ?', [$awb]) : null;
     if (!$o && !empty($data['order_id'])) {
         $o = db_row('SELECT * FROM orders WHERE order_no = ?', [(string) $data['order_id']]);

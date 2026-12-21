@@ -4,7 +4,7 @@
 //   node tools/screenshots.mjs store           -> storefront pages only
 // Output: screenshots/*.png
 import { spawn } from 'node:child_process';
-import { readFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -25,7 +25,7 @@ if (!exe) throw new Error('Edge or Chrome not found.');
 
 const port = 9333 + Math.floor(Math.random() * 300);
 const profile = join(tmpdir(), 'si-shots-' + Date.now());
-const proc = spawn(exe, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--hide-scrollbars', '--force-device-scale-factor=1', '--window-size=1440,900', 'about:blank'], { stdio: 'ignore' });
+const proc = spawn(exe, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--hide-scrollbars', '--no-first-run', '--disable-extensions', '--disable-sync', '--force-device-scale-factor=1', '--window-size=1440,900', 'about:blank'], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function connect() {
@@ -45,6 +45,7 @@ await new Promise((r) => ws.addEventListener('open', r, { once: true }));
 let seq = 0;
 const pending = new Map();
 const waiters = [];
+const log = [];   // page errors, for the run mode
 ws.addEventListener('message', (ev) => {
   const msg = JSON.parse(ev.data);
   if (msg.id && pending.has(msg.id)) {
@@ -52,6 +53,8 @@ ws.addEventListener('message', (ev) => {
     pending.delete(msg.id);
     msg.error ? reject(new Error(msg.error.message)) : resolve(msg.result);
   } else if (msg.method) {
+    if (msg.method === 'Runtime.exceptionThrown') log.push(String(msg.params.exceptionDetails?.exception?.description || msg.params.exceptionDetails?.text).slice(0, 400));
+    if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') log.push(msg.params.args.map((a) => a.value || a.description || '').join(' ').slice(0, 400));
     for (let i = waiters.length - 1; i >= 0; i--) if (waiters[i].method === msg.method) waiters.splice(i, 1)[0].resolve(msg.params);
   }
 });
@@ -112,6 +115,57 @@ try {
     await shot('07-policy-page', { maxHeight: 2600 });
     await goto(BASE + '/track', 1500);
     await shot('08-track-order', { maxHeight: 2000 });
+  }
+  // The studio home page in slices (desktop, phone, dark) plus inner pages, with a sideways-scroll check.  node tools/screenshots.mjs studio [desktop,phone,dark,pages]
+  if (only === 'studio') {
+    const want = (process.argv[3] || 'desktop,phone,pages').split(',');
+    const slices = async (name, width, mobile, step, extra = '') => {
+      await send('Emulation.setDeviceMetricsOverride', { width, height: mobile ? 844 : 900, deviceScaleFactor: 1, mobile });
+      await goto(BASE + '/track', 300);
+      await evaluate(`localStorage.setItem('si_consent','essential'); document.cookie='si_consent=essential; path=/'; localStorage.setItem('si_theme', ${JSON.stringify(extra || 'light')});`);
+      await goto(BASE + '/', 2500);
+      await shot(name + '-fold', { width, mobile, fullPage: false });
+      await shot(name, { width, mobile });
+      const size = (await send('Page.getLayoutMetrics')).cssContentSize;
+      for (let y = 0, i = 0; y < size.height; y += step, i++) {
+        const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 80, captureBeyondViewport: true, clip: { x: 0, y, width, height: Math.min(step, size.height - y), scale: 1 } });
+        writeFileSync(join(outDir, `${name}-s${i}.jpg`), Buffer.from(data, 'base64'));
+      }
+      console.log(name, 'height', size.height);
+    };
+    if (want.includes('desktop')) await slices('70-studio', 1440, false, 1900);
+    if (want.includes('phone')) await slices('71-studio-phone', 390, true, 1700);
+    if (want.includes('dark')) await slices('72-studio-dark', 1440, false, 1900, 'dark');
+    const paths = ['/', '/shop', '/product/halter-contrast-coord-set', '/about', '/contact', '/blog', '/faqs', '/cart', '/account', '/track', '/size-guide', '/wishlist', '/reels', '/sitemap'];
+    for (const w of [360, 390, 768, 1024, 1280]) {
+      await send('Emulation.setDeviceMetricsOverride', { width: w, height: 844, deviceScaleFactor: 1, mobile: w < 768 });
+      for (const p of paths) {
+        await goto(BASE + p, 900);
+        const r = await evaluate(`(() => { const w = innerWidth, sw = document.documentElement.scrollWidth; const bad = []; if (sw > w) document.querySelectorAll('body *').forEach((e) => { const b = e.getBoundingClientRect(); if (b.right > w + 1 && bad.length < 4) bad.push(e.tagName + '.' + String(e.className).slice(0, 60) + ' ' + Math.round(b.right)); }); return sw > w ? 'OVERFLOW ' + sw + ' ' + bad.join(' | ') : ''; })()`);
+        if (r) console.log(w, p, r);
+      }
+    }
+    if (want.includes('pages')) {
+      for (const [n, p] of [['shop', '/shop'], ['product', '/product/halter-contrast-coord-set'], ['about', '/about'], ['contact', '/contact'], ['account', '/account']]) {
+        await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+        await goto(BASE + p, 1500);
+        await shot('73-studio-' + n, { fullPage: false });
+      }
+    }
+  }
+  // Any pages in a given theme and language.  node tools/screenshots.mjs views "name=/path,…" light|dark en|hi [width]
+  if (only === 'views') {
+    const [theme, lang, w] = [process.argv[4] || 'light', process.argv[5] || 'en', Number(process.argv[6] || 1440)];
+    const mobile = w < 768;
+    await send('Emulation.setDeviceMetricsOverride', { width: w, height: mobile ? 844 : 900, deviceScaleFactor: 1, mobile });
+    await goto(BASE + '/track', 300);
+    await evaluate(`localStorage.setItem('si_consent','essential'); document.cookie='si_consent=essential; path=/'; localStorage.setItem('si_theme', '${theme}'); localStorage.setItem('si_lang', '${lang}'); document.cookie='si_lang=${lang}; path=/';`);
+    // in Git Bash set MSYS2_ARG_CONV_EXCL="*" first, or "/" turns into a Windows path
+    for (const p of process.argv[3].split(',')) {
+      const i = p.indexOf('=');
+      await goto(BASE + p.slice(i + 1), 2500);
+      await shot(p.slice(0, i), { width: w, mobile, maxHeight: 5000 });
+    }
   }
   // Where the logo shows: storefront header (desktop and phone), an order email and the admin sign-in page.  node tools/screenshots.mjs logo
   if (only === 'logo') {
@@ -352,9 +406,12 @@ try {
     await evaluate(`document.querySelector('[name=email]').value = ${JSON.stringify(email)}; document.querySelector('[name=password]').value = ${JSON.stringify(pass)}; document.querySelector('form').submit();`);
     await once('Page.loadEventFired');
     await sleep(1200);
+    // node tools/screenshots.mjs admin run:C:/path/steps.mjs  -> runs your own steps while signed in
+    const steps = (process.argv[3] || '').startsWith('run:') ? process.argv[3].slice(4) : '';
+    if (steps) await (await import('file:///' + steps)).default({ goto, shot, evaluate, send, sleep, once, BASE, log });
     // Optional third argument: name=path pairs, e.g.  node tools/screenshots.mjs admin "40-reels=reels.php,41-reels-design=reels.php?tab=design"
     const custom = process.argv[3] ? process.argv[3].split(',').map((p) => { const i = p.indexOf('='); return [p.slice(0, i), p.slice(i + 1)]; }) : null;
-    const pages = custom || [
+    const pages = steps ? [] : custom || [
       ['21-admin-dashboard', 'index.php'], ['22-admin-analytics', 'analytics.php'], ['23-admin-orders', 'orders.php'],
       ['24-admin-products', 'products.php'], ['25-admin-product-edit', 'product.php?id=1'], ['26-admin-inventory', 'inventory.php'],
       ['27-admin-reports-gst', 'reports.php?tab=tax'], ['28-admin-reviews', 'reviews.php?status=all'], ['29-admin-customers', 'customers.php'],
@@ -371,5 +428,7 @@ try {
   try { await send('Browser.close'); } catch {}
   ws.close();
   proc.kill();
+  await sleep(700);
+  try { rmSync(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }); } catch { /* still locked: a few MB stay in the temp folder */ }
 }
 process.exit(0);

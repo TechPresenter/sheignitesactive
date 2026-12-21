@@ -38,6 +38,7 @@ export default function Policy() {
             ) : (
               <>
                 <h1 className="text-2xl font-bold text-ink md:text-[1.75rem]">{data.title}</h1>
+                {data.effective_from && <p className="mt-1.5 text-sm text-muted">{t('Effective from {0}', { 0: formatDate(data.effective_from) })}{Number(data.version) > 1 && ` · ${t('Version {0}', { 0: data.version })}`}</p>}
                 {/* Body is trusted HTML authored in the store admin */}
                 <div className="prose-si mt-4 max-w-3xl" dangerouslySetInnerHTML={{ __html: data.body || '' }} />
                 {data.updated_at && <p className="mt-8 border-t border-line pt-4 text-xs text-muted">{tx('Last updated {0}', { 0: formatDate(data.updated_at) })}</p>}

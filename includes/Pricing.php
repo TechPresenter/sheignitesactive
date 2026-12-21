@@ -9,9 +9,9 @@ final class Pricing
 {
     /**
      * @param array $lines  [{product_id, variant_id?, qty}]
-     * @return array { items:[], subtotal, discount, shipping_fee, cod_fee, tax, total, coupon, errors:[] }
+     * @return array { items:[], subtotal, discount, shipping_fee, cod_fee, express_fee, handling_fee, tax, total, coupon, errors:[] }
      */
-    public static function quote(array $lines, ?string $couponCode, string $paymentMethod = 'online', ?string $pincode = null): array
+    public static function quote(array $lines, ?string $couponCode, string $paymentMethod = 'online', ?string $pincode = null, bool $express = false): array
     {
         $items = [];
         $errors = [];
@@ -108,6 +108,12 @@ final class Pricing
             }
         }
 
+        // Optional extras: express delivery when the shopper picks it, special handling on every order. Both are off at 0.
+        $extras = $items && Upgrade::ready();
+        $expressPrice = $extras ? round(max(0, Settings::float('express_fee')), 2) : 0.0;
+        $expressFee = $express ? $expressPrice : 0.0;
+        $handlingFee = $extras ? round(max(0, Settings::float('special_handling_fee')), 2) : 0.0;
+
         // Pincode serviceability (simple rule set; Shiprocket API can replace this later)
         if ($pincode !== null && $pincode !== '') {
             $check = self::checkPincode($pincode);
@@ -127,7 +133,7 @@ final class Pricing
         }
         unset($it);
 
-        $total = round($afterDiscount + $shippingFee + $codFee, 2);
+        $total = round($afterDiscount + $shippingFee + $codFee + $expressFee + $handlingFee, 2);
 
         return [
             'items'        => $items,
@@ -135,6 +141,9 @@ final class Pricing
             'discount'     => round($discount, 2),
             'shipping_fee' => round($shippingFee, 2),
             'cod_fee'      => round($codFee, 2),
+            'express_fee'  => $expressFee,
+            'handling_fee' => $handlingFee,
+            'express'      => $expressPrice > 0 ? ['fee' => $expressPrice, 'days' => (string) Settings::get('express_days', '')] : null,
             'tax'          => round($tax, 2),
             'total'        => $total,
             'coupon'       => $coupon ? ['code' => $coupon['code'], 'type' => $coupon['type'], 'value' => (float) $coupon['value'], 'label' => $coupon['label']] : null,
@@ -200,9 +209,6 @@ final class Pricing
         $pin = trim($pin);
         if (!is_valid_pincode($pin)) {
             return ['serviceable' => false, 'message' => tr('Enter a valid 6-digit Indian PIN code.', 'सही 6 अंकों का पिन कोड डालें।')];
-        }
-        if (!Settings::bool('international_enabled', false)) {
-            // India only at launch
         }
         $blocked = array_filter(array_map('trim', explode(',', (string) Settings::get('blocked_pincode_prefixes', ''))));
         foreach ($blocked as $prefix) {

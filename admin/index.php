@@ -3,25 +3,31 @@ declare(strict_types=1);
 require __DIR__ . '/includes/init.php';
 require __DIR__ . '/includes/stats.php';
 $me = require_admin('dashboard');
+require_once __DIR__ . '/includes/traffic-report.php';
+$visitors = can('analytics') ? TrafficReport::brief() : null;   // [now, today]
 
 $today = date('Y-m-d');
 $t = sales_totals($today, $today);
 $y = sales_totals(date('Y-m-d', strtotime('-1 day')), date('Y-m-d', strtotime('-1 day')));
-$from30 = date('Y-m-d', strtotime('-29 days'));
-$cur = sales_totals($from30, $today);
-$prev = sales_totals(date('Y-m-d', strtotime('-59 days')), date('Y-m-d', strtotime('-30 days')));
-[$labels, $rev, $ord] = sales_series($from30, $today);
+[$from, $to, $days, $rangeKey] = date_range(30);
+$prevTo = date('Y-m-d', strtotime($from . ' -1 day'));
+$prevFrom = date('Y-m-d', strtotime($from . ' -' . $days . ' days'));
+$cur = sales_totals($from, $to);
+$prev = sales_totals($prevFrom, $prevTo);
+[$labels, $rev, $ord] = sales_series($from, $to);
+$span = $rangeKey === 'today' ? 'today' : ($rangeKey === 'yesterday' ? 'yesterday' : ($rangeKey === 'custom' ? ($from === $to ? dt($from, 'd M') : dt($from, 'd M') . ' – ' . dt($to, 'd M')) : $days . ' days'));
+$before = $days === 1 ? 'the day before' : 'the ' . $days . ' days before';
 
 $toShip = (int) db_val("SELECT COUNT(*) FROM orders WHERE status IN ('placed','confirmed','packed') AND payment_status IN ('paid','cod')");
 $lowAt = (int) Settings::get('low_stock_threshold', 5);
 $lowStock = db_all('SELECT p.id, p.name, v.size, v.color, v.stock FROM product_variants v JOIN products p ON p.id = v.product_id WHERE p.active = 1 AND v.stock <= ? ORDER BY v.stock ASC, p.name LIMIT 8', [$lowAt]);
-$newCustomers = (int) db_val('SELECT COUNT(*) FROM customers WHERE DATE(created_at) >= ?', [$from30]);
-$prevCustomers = (int) db_val('SELECT COUNT(*) FROM customers WHERE DATE(created_at) BETWEEN ? AND ?', [date('Y-m-d', strtotime('-59 days')), date('Y-m-d', strtotime('-30 days'))]);
+$newCustomers = (int) db_val('SELECT COUNT(*) FROM customers WHERE DATE(created_at) BETWEEN ? AND ?', [$from, $to]);
+$prevCustomers = (int) db_val('SELECT COUNT(*) FROM customers WHERE DATE(created_at) BETWEEN ? AND ?', [$prevFrom, $prevTo]);
 $abandoned = db_row("SELECT COUNT(*) AS n, COALESCE(SUM(subtotal),0) AS v FROM carts WHERE status = 'abandoned'");
-$statusRows = db_all('SELECT status, COUNT(*) AS n FROM orders WHERE DATE(created_at) >= ? GROUP BY status', [$from30]);
-$payRows = db_all('SELECT payment_method, COUNT(*) AS n, SUM(total) AS v FROM orders o WHERE ' . SALE_SQL . ' AND DATE(created_at) >= ? GROUP BY payment_method', [$from30]);
+$statusRows = db_all('SELECT status, COUNT(*) AS n FROM orders WHERE DATE(created_at) BETWEEN ? AND ? GROUP BY status', [$from, $to]);
+$payRows = db_all('SELECT payment_method, COUNT(*) AS n, SUM(total) AS v FROM orders o WHERE ' . SALE_SQL . ' AND DATE(created_at) BETWEEN ? AND ? GROUP BY payment_method', [$from, $to]);
 $recent = db_all('SELECT order_no, name, city, total, status, payment_status, payment_method, created_at FROM orders ORDER BY id DESC LIMIT 8');
-$top = top_products($from30, $today, 6);
+$top = top_products($from, $to, 6);
 
 // Setup checklist — things that still need the owner's input before going live
 $todo = [];
@@ -42,26 +48,60 @@ $hour = (int) date('G');
 $greet = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good evening');
 layout_start('Dashboard', 'index.php', [
     'subtitle' => $greet . ', ' . e(explode(' ', $me['name'])[0]) . '. Here is how the store is doing today, ' . date('l j F') . '.',
-    'actions' => '<a class="btn" href="reports.php">' . icon('report', 16) . ' Reports</a><a class="btn btn-primary" href="product.php">' . icon('plus', 16) . ' Add product</a>',
+    'actions' => ($visitors ? '<a class="btn" href="traffic.php?tab=live" title="Website traffic">' . icon('globe', 16) . ' Visitors: ' . number_format($visitors[0]) . ' now, ' . number_format($visitors[1]) . ' today</a>' : '') . '<a class="btn" href="reports.php">' . icon('report', 16) . ' Reports</a><a class="btn btn-primary" href="product.php">' . icon('plus', 16) . ' Add product</a>',
 ]);
+echo '<div class="mb">' . range_picker($from, $to) . '</div>';
 ?>
-<div class="kpis">
+<div class="kpis by3">
   <?= kpi("Today's revenue", money($t['revenue']), $t['orders'] . ' order' . ($t['orders'] === 1 ? '' : 's') . ' · yesterday ' . money($y['revenue']), 'rupee', pct_change($t['revenue'], $y['revenue'])) ?>
-  <?= kpi('Revenue · 30 days', money($cur['revenue']), 'vs ' . money($prev['revenue']) . ' previous 30 days', 'chart', pct_change($cur['revenue'], $prev['revenue']), $rev) ?>
-  <?= kpi('Orders · 30 days', number_format($cur['orders']), $cur['units'] . ' units sold', 'bag', pct_change($cur['orders'], $prev['orders']), $ord) ?>
+  <?= kpi('Revenue · ' . $span, money($cur['revenue']), 'vs ' . money($prev['revenue']) . ' ' . $before, 'chart', pct_change($cur['revenue'], $prev['revenue']), $rev) ?>
+  <?= kpi('Orders · ' . $span, number_format($cur['orders']), $cur['units'] . ' units sold', 'bag', pct_change($cur['orders'], $prev['orders']), $ord) ?>
   <?= kpi('Average order value', money($cur['aov']), 'Prepaid free-shipping threshold ' . money(Settings::float('free_shipping_min', 1999)), 'tag', pct_change($cur['aov'], $prev['aov'])) ?>
   <?= kpi('To fulfil', (string) $toShip, '<a href="orders.php?status=open">Open the fulfilment queue</a>', 'truck') ?>
-  <?= kpi('New customers · 30 days', number_format($newCustomers), (int) db_val('SELECT COUNT(*) FROM customers') . ' accounts in total', 'users', pct_change($newCustomers, $prevCustomers)) ?>
+  <?= kpi('New customers · ' . $span, number_format($newCustomers), (int) db_val('SELECT COUNT(*) FROM customers') . ' accounts in total', 'users', pct_change($newCustomers, $prevCustomers)) ?>
 </div>
 
 <div class="grid g-2-1">
-  <div class="card">
-    <div class="card-head">
-      <div><h3>Revenue and orders</h3><p>Paid and COD orders, last 30 days</p></div>
-      <div class="legend"><span style="--c:#ca2329">Revenue</span><span style="--c:#2f4463">Orders</span></div>
+  <div class="stack">
+    <div class="card">
+      <div class="card-head">
+        <div><h3>Revenue and orders</h3><p>Paid and COD orders, <?= e($span) ?></p></div>
+        <div class="legend"><span style="--c:#ca2329">Revenue</span><span style="--c:#2f4463">Orders</span></div>
+      </div>
+      <?= chart('line', $labels, [['name' => 'Revenue', 'data' => $rev, 'color' => '#ca2329', 'money' => true]], 250, ['money' => true]) ?>
+      <?= chart('bar', $labels, [['name' => 'Orders', 'data' => $ord, 'color' => '#182643', 'money' => false]], 110) ?>
     </div>
-    <?= chart('line', $labels, [['name' => 'Revenue', 'data' => $rev, 'color' => '#ca2329', 'money' => true]], 250, ['money' => true]) ?>
-    <?= chart('bar', $labels, [['name' => 'Orders', 'data' => $ord, 'color' => '#182643', 'money' => false]], 110) ?>
+    <div class="card flush">
+      <div class="card-head"><h3>Recent orders</h3><a href="orders.php">View all</a></div>
+      <div class="table-wrap"><table class="t">
+        <thead><tr><th>Order</th><th>Customer</th><th>Status</th><th>Payment</th><th class="r">Total</th><th>Placed</th></tr></thead>
+        <tbody>
+        <?php foreach ($recent as $o): ?>
+          <tr>
+            <td><a href="order.php?no=<?= e($o['order_no']) ?>"><b><?= e($o['order_no']) ?></b></a></td>
+            <td><?= e($o['name']) ?><small><?= e($o['city']) ?></small></td>
+            <td><?= status_badge($o['status']) ?></td>
+            <td><?= status_badge($o['payment_status']) ?></td>
+            <td class="r"><b><?= money($o['total']) ?></b></td>
+            <td class="nowrap muted"><?= ago($o['created_at']) ?></td>
+          </tr>
+        <?php endforeach; if (!$recent): ?>
+          <tr><td colspan="6" class="c muted" style="padding:36px">No orders yet. They will appear here as soon as the first customer checks out.</td></tr>
+        <?php endif; ?>
+        </tbody>
+      </table></div>
+    </div>
+    <div class="card flush">
+      <div class="card-head"><h3>Low stock</h3><a href="inventory.php?filter=low">Manage inventory</a></div>
+      <div class="table-wrap"><table class="t">
+        <thead><tr><th>Product</th><th>Variant</th><th class="r">In stock</th></tr></thead>
+        <tbody>
+        <?php foreach ($lowStock as $v): ?>
+          <tr><td><a href="product.php?id=<?= (int) $v['id'] ?>"><?= e($v['name']) ?></a></td><td><?= e(trim($v['size'] . ' · ' . $v['color'], ' ·')) ?></td><td class="r"><?= (int) $v['stock'] === 0 ? badge('Sold out', 'red') : badge((string) $v['stock'], 'amber') ?></td></tr>
+        <?php endforeach; if (!$lowStock): ?><tr><td colspan="3" class="c muted" style="padding:30px">All variants are comfortably stocked.</td></tr><?php endif; ?>
+        </tbody>
+      </table></div>
+    </div>
   </div>
   <div class="stack">
     <div class="card">
@@ -91,33 +131,8 @@ layout_start('Dashboard', 'index.php', [
         <li><span><?= icon('mail', 16) ?> New enquiries</span><a href="messages.php"><b><?= $newMessages ?></b></a></li>
       </ul>
     </div>
-  </div>
-</div>
-
-<div class="grid g-2-1 mt">
-  <div class="card flush">
-    <div class="card-head"><h3>Recent orders</h3><a href="orders.php">View all</a></div>
-    <div class="table-wrap"><table class="t">
-      <thead><tr><th>Order</th><th>Customer</th><th>Status</th><th>Payment</th><th class="r">Total</th><th>Placed</th></tr></thead>
-      <tbody>
-      <?php foreach ($recent as $o): ?>
-        <tr>
-          <td><a href="order.php?no=<?= e($o['order_no']) ?>"><b><?= e($o['order_no']) ?></b></a></td>
-          <td><?= e($o['name']) ?><small><?= e($o['city']) ?></small></td>
-          <td><?= status_badge($o['status']) ?></td>
-          <td><?= status_badge($o['payment_status']) ?></td>
-          <td class="r"><b><?= money($o['total']) ?></b></td>
-          <td class="nowrap muted"><?= ago($o['created_at']) ?></td>
-        </tr>
-      <?php endforeach; if (!$recent): ?>
-        <tr><td colspan="6" class="c muted" style="padding:36px">No orders yet. They will appear here as soon as the first customer checks out.</td></tr>
-      <?php endif; ?>
-      </tbody>
-    </table></div>
-  </div>
-  <div class="stack">
     <div class="card">
-      <div class="card-head"><h3>Top products · 30 days</h3><a href="reports.php?tab=products">Report</a></div>
+      <div class="card-head"><h3>Top products · <?= e($span) ?></h3><a href="reports.php?tab=products">Report</a></div>
       <?php $maxRev = max(array_merge([1], array_map(fn($p) => (float) $p['revenue'], $top))); ?>
       <ul class="list">
         <?php foreach ($top as $p): ?>
@@ -130,7 +145,7 @@ layout_start('Dashboard', 'index.php', [
       </ul>
     </div>
     <div class="card">
-      <div class="card-head"><h3>Payment mix · 30 days</h3></div>
+      <div class="card-head"><h3>Payment mix · <?= e($span) ?></h3></div>
       <?php $pm = array_column($payRows, null, 'payment_method'); $pv = [(float) ($pm['online']['v'] ?? 0), (float) ($pm['cod']['v'] ?? 0)]; ?>
       <div class="donut-wrap">
         <?= chart('donut', ['Prepaid', 'COD'], [['data' => $pv]], 170, ['colors' => ['#ca2329', '#182643'], 'money' => true, 'center' => 'revenue']) ?>
@@ -143,26 +158,13 @@ layout_start('Dashboard', 'index.php', [
   </div>
 </div>
 
-<div class="grid g2 mt">
-  <div class="card flush">
-    <div class="card-head"><h3>Low stock</h3><a href="inventory.php?filter=low">Manage inventory</a></div>
-    <div class="table-wrap"><table class="t">
-      <thead><tr><th>Product</th><th>Variant</th><th class="r">In stock</th></tr></thead>
-      <tbody>
-      <?php foreach ($lowStock as $v): ?>
-        <tr><td><a href="product.php?id=<?= (int) $v['id'] ?>"><?= e($v['name']) ?></a></td><td><?= e(trim($v['size'] . ' · ' . $v['color'], ' ·')) ?></td><td class="r"><?= (int) $v['stock'] === 0 ? badge('Sold out', 'red') : badge((string) $v['stock'], 'amber') ?></td></tr>
-      <?php endforeach; if (!$lowStock): ?><tr><td colspan="3" class="c muted" style="padding:30px">All variants are comfortably stocked.</td></tr><?php endif; ?>
-      </tbody>
-    </table></div>
-  </div>
-  <div class="card">
-    <div class="card-head"><div><h3>Launch checklist</h3><p><?= $todo ? count($todo) . ' item' . (count($todo) === 1 ? '' : 's') . ' left before going live' : 'Everything is set up' ?></p></div></div>
-    <ul class="list">
-      <?php foreach ($todo as [$label, $link]): ?>
-        <li><span><span class="dot warn"></span><?= e($label) ?></span><a class="btn btn-sm" href="<?= e($link) ?>">Set up</a></li>
-      <?php endforeach; if (!$todo): ?><li><span><span class="dot ok"></span>Payments, email, shipping, WhatsApp and the assistant are all connected.</span></li><?php endif; ?>
-    </ul>
-    <p class="muted" style="margin:12px 0 0;font-size:12.5px">Background worker last ran: <b><?= Settings::get('cron_last_run') ? ago((string) Settings::get('cron_last_run')) : 'never' ?></b>. Schedule <code>cron/run.php</code> every 5 minutes for emails, WhatsApp and automations. <a href="status.php">System status</a></p>
-  </div>
+<div class="card mt">
+  <div class="card-head"><div><h3>Launch checklist</h3><p><?= $todo ? count($todo) . ' item' . (count($todo) === 1 ? '' : 's') . ' left before going live' : 'Everything is set up' ?></p></div></div>
+  <ul class="list">
+    <?php foreach ($todo as [$label, $link]): ?>
+      <li><span><span class="dot warn"></span><?= e($label) ?></span><a class="btn btn-sm" href="<?= e($link) ?>">Set up</a></li>
+    <?php endforeach; if (!$todo): ?><li><span><span class="dot ok"></span>Payments, email, shipping, WhatsApp and the assistant are all connected.</span></li><?php endif; ?>
+  </ul>
+  <p class="muted" style="margin:12px 0 0;font-size:12.5px">Background worker last ran: <b><?= Settings::get('cron_last_run') ? ago((string) Settings::get('cron_last_run')) : 'never' ?></b>. Schedule <code>cron/run.php</code> every 5 minutes for emails, WhatsApp and automations. <a href="status.php">System status</a></p>
 </div>
 <?php layout_end();

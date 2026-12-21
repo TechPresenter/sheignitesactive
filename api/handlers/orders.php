@@ -45,6 +45,12 @@ function orders_create(): array
     if ($a['state'] && !in_array($a['state'], INDIAN_STATES, true)) {
         $errors['state'] = 'Select a state.';
     }
+    // India only, whatever the settings say: there is no customs, tax or courier set-up for other countries yet.
+    foreach (['country', 'phone_country'] as $k) {
+        if (isset($addr[$k]) && !in_array(strtoupper(trim((string) $addr[$k])), ['', 'IN', 'INDIA', '91', '+91'], true)) {
+            $errors[$k === 'country' ? 'country' : 'phone'] = $k === 'country' ? 'We deliver within India only.' : 'Enter an Indian mobile number for delivery updates.';
+        }
+    }
     if ($errors) {
         throw new ApiError('Please check your delivery details.', 422, $errors);
     }
@@ -67,7 +73,7 @@ function orders_create(): array
     if (!is_array($items) || !$items) {
         throw new ApiError('Your cart is empty.', 400);
     }
-    $quote = Pricing::quote(array_slice($items, 0, 30), str_input('coupon') ?: null, $method, $a['pincode']);
+    $quote = Pricing::quote(array_slice($items, 0, 30), str_input('coupon') ?: null, $method, $a['pincode'], (bool) input('express'));
     if ($quote['errors']) {
         throw new ApiError($quote['errors'][0], 409, ['quote' => $quote['errors']]);
     }
@@ -107,7 +113,7 @@ function orders_create(): array
             'invoice_no' => $method === 'cod' ? Orders::nextInvoiceNo() : null,
             'whatsapp_optin' => input('whatsapp_optin', true) ? 1 : 0, 'cart_token' => preg_replace('/[^a-f0-9]/', '', str_input('cart_token')) ?: ($_SESSION['cart_token'] ?? null),
             'ip' => client_ip(), 'created_at' => now(),
-        ]);
+        ] + (Upgrade::ready() ? ['express_fee' => $quote['express_fee'], 'handling_fee' => $quote['handling_fee']] : []));
         $wa = preg_replace('/\D/', '', (string) ($addr['whatsapp'] ?? ''));
         if (is_valid_phone($wa) && $wa !== preg_replace('/\D/', '', $a['phone'])) {
             db_update('orders', ['whatsapp' => $wa], 'id = ?', [$orderId]);
@@ -136,6 +142,7 @@ function orders_create(): array
     $order = Orders::find($orderNo);
     remember_order($orderNo);
     Reels::attributeOrder((int) $orderId, $quote['items']);
+    Traffic::orderPlaced((int) $orderId);
     $payment = null;
     if ($method === 'cod') {
         foreach ($quote['items'] as $it) {
@@ -234,5 +241,78 @@ function orders_invoice(string $orderNo): never
     }
     header('Content-Type: text/html; charset=utf-8');
     echo Invoice::render($o, Orders::items((int) $o['id']));
+    exit;
+}
+
+/* ---------- Returns, exchanges and credit notes ---------- */
+
+function returns_ready(): void
+{
+    if (!Upgrade::ready()) {
+        throw new ApiError('Online returns are not available yet. Please contact us and we will help you.', 503);
+    }
+}
+
+function orders_return_options(string $orderNo): array
+{
+    returns_ready();
+    return Returns::options(order_for_viewer($orderNo));
+}
+
+/** JSON body, or multipart with the same JSON in "data" and up to four files in "photos[]". */
+function orders_return_create(string $orderNo): array
+{
+    returns_ready();
+    rate_limit('return', 8, 600);
+    $o = order_for_viewer($orderNo);
+    $in = body();
+    if (is_string($in['data'] ?? null)) {
+        $in = json_decode($in['data'], true) ?: [];
+    }
+    $files = [];
+    $up = $_FILES['photos'] ?? null;
+    if (is_array($up['name'] ?? null)) {
+        foreach (array_keys($up['name']) as $i) {
+            if ($up['error'][$i] !== UPLOAD_ERR_NO_FILE) {
+                $files[] = ['tmp_name' => $up['tmp_name'][$i], 'size' => $up['size'][$i], 'error' => $up['error'][$i]];
+            }
+        }
+    }
+    $r = Returns::create($o, $in, $files);
+    return ['return_no' => $r['return_no'], 'order' => Orders::publicShape(Orders::find($o['order_no']))];
+}
+
+function orders_return_cancel(string $orderNo, string $returnNo): array
+{
+    returns_ready();
+    rate_limit('return', 8, 600);
+    $o = order_for_viewer($orderNo);
+    $r = Returns::find($returnNo);
+    if (!$r || (int) $r['order_id'] !== (int) $o['id']) {
+        throw new ApiError('We could not find that request.', 404);
+    }
+    try {
+        Returns::cancel($r);
+    } catch (PDOException $e) {
+        throw $e;
+    } catch (RuntimeException $e) {
+        throw new ApiError($e->getMessage(), 409);
+    }
+    return Orders::publicShape(Orders::find($o['order_no']));
+}
+
+function orders_credit_note(string $orderNo, string $id): never
+{
+    returns_ready();
+    $o = order_for_viewer($orderNo);
+    $n = CreditNote::find((int) $id);
+    if (!$n || (int) $n['order_id'] !== (int) $o['id']) {
+        throw new ApiError('We could not find that credit note.', 404);
+    }
+    if (($_GET['format'] ?? '') === 'pdf') {
+        CreditNote::download($n);
+    }
+    header('Content-Type: text/html; charset=utf-8');
+    echo CreditNote::render($n);
     exit;
 }

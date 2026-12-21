@@ -52,8 +52,8 @@ export default function Checkout() {
   const cart = useCart()
   const { user, loading: authLoading } = useAuth()
   const { settings, feature, codEnabled, gateways, get } = useStore()
-  // phone numbers are India-only until international selling is switched on in the admin
-  const international = ['1', 1, true, 'true'].includes(settings.international_enabled)
+  // India only: the server refuses other countries until international delivery is built
+  const international = false
   const { error: toastError } = useToast()
   const navigate = useNavigate()
 
@@ -81,6 +81,7 @@ export default function Checkout() {
     flash(keys)
   }
   const [method, setMethod] = useState('')
+  const [express, setExpress] = useState(false)
   const [note, setNote] = useState('')
   const [saveAddress, setSaveAddress] = useState(true)
   const [waOptin, setWaOptin] = useState(true)
@@ -156,12 +157,12 @@ export default function Checkout() {
     let alive = true
     setQuoting(true)
     const t = setTimeout(() => {
-      api.post('/cart/quote', { items: cart.items, coupon: cart.coupon || null, payment_method: method === 'cod' ? 'cod' : 'online', pincode: isPincode(form.pincode) ? form.pincode : null })
+      api.post('/cart/quote', { items: cart.items, coupon: cart.coupon || null, payment_method: method === 'cod' ? 'cod' : 'online', express, pincode: isPincode(form.pincode) ? form.pincode : null })
         .then((q) => alive && setQuote(q)).catch(() => {}).finally(() => alive && setQuoting(false))
     }, 150)
     return () => { alive = false; clearTimeout(t) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [itemsKey, cart.coupon, method, form.pincode])
+  }, [itemsKey, cart.coupon, method, express, form.pincode])
 
   // Abandoned-cart capture once we have a way to reach the shopper
   useEffect(() => {
@@ -206,6 +207,7 @@ export default function Checkout() {
         coupon: cart.coupon || null,
         payment_method: method === 'cod' ? 'cod' : 'online',
         gateway: method === 'cod' ? undefined : method,
+        express: Boolean(express && quote && quote.express),
         note: note.trim(),
         save_address: Boolean(user && saveAddress && addressId === 'new'),
         newsletter,
@@ -339,6 +341,15 @@ export default function Checkout() {
                 </Field>
               </div>
               {user && addressId === 'new' && <Checkbox className="mt-4" checked={saveAddress} onChange={(e) => setSaveAddress(e.target.checked)}>{t('Save this address to my account')}</Checkbox>}
+              {quote && quote.express && (
+                <div className="mt-5">
+                  <p className="mb-2 text-sm font-semibold text-ink">{t('Delivery speed')}</p>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label={t('Delivery speed')}>
+                    <Choice name="speed" checked={!express} onChange={() => setExpress(false)} title={t('Standard')} text={settings.delivery_days ? t('About {0} business days after dispatch', { 0: settings.delivery_days }) : undefined} />
+                    <Choice name="speed" checked={express} onChange={() => setExpress(true)} title={t('Express')} text={quote.express.days ? t('About {0} business days after dispatch', { 0: quote.express.days }) : undefined} right={`+ ${money(quote.express.fee)}`} />
+                  </div>
+                </div>
+              )}
               <Field label={t('Order note (optional)')} className="mt-4"><textarea className="field min-h-20" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('Delivery instructions, gift note…')} /></Field>
             </Step>
 

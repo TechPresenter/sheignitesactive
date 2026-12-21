@@ -99,6 +99,7 @@ final class Worker
                     $say("Stale sessions removed: $gone");
                 }
             }
+            Traffic::purge();
             dbq("DELETE FROM email_queue WHERE status = 'sent' AND sent_at < DATE_SUB(NOW(), INTERVAL 90 DAY)");
             dbq('DELETE FROM chat_sessions WHERE last_at < DATE_SUB(NOW(), INTERVAL 180 DAY)');
             Settings::set('cron_last_run', now());

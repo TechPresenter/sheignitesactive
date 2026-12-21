@@ -40,6 +40,38 @@ final class Storefront
     /** Sections that start switched off until the owner enables them in Customize. */
     public const DEFAULT_OFF = ['ticker', 'coupons', 'brand_band', 'fabric', 'journey', 'why', 'process', 'reach', 'about'];
 
+    /** The two storefront designs the owner can switch between in Customize → Design. */
+    public const STYLES = [
+        'studio' => ['Studio', 'Search bar with a menu row, large hero slider, classification tiles, sale and coupon banners, series grids and the brand story.'],
+        'market' => ['Market', 'Compact header with menus, image banners and product carousels.'],
+    ];
+
+    /** Sections of the studio design, in their standard order (value: label, on by default). */
+    public const STUDIO_SECTIONS = [
+        'store_band'   => ['Store band (logo, name and buttons, above the menu)', false],
+        'main_banner'  => ['Main image banner', false],
+        'offer_strip'  => ['Offer strip image', false],
+        'ticker'       => ['Red brand strip', false],
+        'hero'         => ['Hero slider', true],
+        'showcase'     => ['Phone slider', true],
+        'brand_band'   => ['Brand band with stats', true],
+        'categories'   => ['Classification (category tiles)', true],
+        'sale'         => ['Sale banner', true],
+        'coupons'      => ['Coupon tickets', true],
+        'collections'  => ['Collection banners (between the series)', true],
+        'series'       => ['Main series product grids', true],
+        'wide_banner'  => ['Slim wide image banner', false],
+        'best_sellers' => ['Best sellers grid', true],
+        'reels'        => ['Shop by Reels (shoppable videos)', true],
+        'fabric'       => ['Fabric material', true],
+        'journey'      => ['Development (how every piece is made)', true],
+        'why'          => ['Six numbered reasons', true],
+        'process'      => ['Service process steps', true],
+        'testimonials' => ['Customer reviews', true],
+        'reach'        => ['Delivering across India', true],
+        'about'        => ['About us', true],
+    ];
+
     public const FEATURES = [
         'feature_guest_checkout'  => ['Guest checkout', 'Let shoppers order without creating an account.', '1'],
         'feature_wishlist'        => ['Wishlist', 'Heart icon on products and a wishlist page.', '1'],
@@ -54,27 +86,79 @@ final class Storefront
         'maintenance_mode'        => ['Maintenance mode', 'Show a "back soon" screen to shoppers. Admin stays available.', '0'],
     ];
 
-    public static function sections(): array
+    /** The design shoppers see: 'studio' or 'market'. */
+    public static function style(): string
     {
-        $saved = json_decode((string) Settings::get('home_sections', ''), true);
+        $s = (string) Settings::get('storefront_style', 'studio');
+        return isset(self::STYLES[$s]) ? $s : 'studio';
+    }
+
+    /** key => [label, on by default] for the active design. */
+    private static function sectionMap(): array
+    {
+        if (self::style() === 'studio') {
+            return self::STUDIO_SECTIONS;
+        }
+        $map = [];
+        foreach (self::SECTIONS as $k => $label) {
+            $map[$k] = [$label, !in_array($k, self::DEFAULT_OFF, true)];
+        }
+        return $map;
+    }
+
+    /** Each design keeps its own order and on/off choices, so switching back and forth loses nothing. */
+    private static function sectionsKey(): string
+    {
+        return self::style() === 'studio' ? 'home_sections_studio' : 'home_sections';
+    }
+
+    /** @param array<array{key:string,enabled:bool}> $rows empty = back to the standard layout */
+    public static function saveSections(array $rows): void
+    {
+        $map = self::sectionMap();
+        $out = [];
+        foreach ($rows as $r) {
+            if (isset($map[$r['key']]) && !isset($out[$r['key']])) {
+                $out[$r['key']] = ['key' => $r['key'], 'enabled' => (bool) $r['enabled']];
+            }
+        }
+        Settings::set(self::sectionsKey(), $out ? json_encode(array_values($out)) : '');
+    }
+
+    /** Switch one section on or off, leaving the order alone. Also updates the page saved in the visual designer. */
+    public static function setSection(string $key, bool $on): void
+    {
+        self::saveSections(array_map(fn($s) => ['key' => $s['key'], 'enabled' => $s['key'] === $key ? $on : $s['enabled']], self::legacySections()));
+        try {
+            Builder::setHomeSection($key, $on);
+        } catch (Throwable) {
+            // designer tables not created yet
+        }
+    }
+
+    /** Choices made in the older Customize screen: the starting point until a page is published in the designer. */
+    public static function legacySections(): array
+    {
+        $map = self::sectionMap();
+        $saved = json_decode((string) Settings::get(self::sectionsKey(), ''), true);
         $out = [];
         $seen = [];
         if (is_array($saved)) {
             foreach ($saved as $row) {
                 $k = $row['key'] ?? '';
-                if (isset(self::SECTIONS[$k]) && !isset($seen[$k])) {
-                    $out[] = ['key' => $k, 'label' => self::SECTIONS[$k], 'enabled' => !empty($row['enabled'])];
+                if (isset($map[$k]) && !isset($seen[$k])) {
+                    $out[] = ['key' => $k, 'label' => $map[$k][0], 'enabled' => !empty($row['enabled'])];
                     $seen[$k] = true;
                 }
             }
         }
         // A section added after the order was saved goes to its natural place (after its neighbour), not to the end.
-        $keys = array_keys(self::SECTIONS);
+        $keys = array_keys($map);
         foreach ($keys as $i => $k) {
             if (isset($seen[$k])) {
                 continue;
             }
-            $row = ['key' => $k, 'label' => self::SECTIONS[$k], 'enabled' => !in_array($k, self::DEFAULT_OFF, true)];
+            $row = ['key' => $k, 'label' => $map[$k][0], 'enabled' => $map[$k][1]];
             $at = 0;
             for ($j = $i - 1; $j >= 0; $j--) {
                 $pos = array_search($keys[$j], array_column($out, 'key'), true);
@@ -89,9 +173,10 @@ final class Storefront
         return $out;
     }
 
+    /** Types of the sections shoppers see on the home page. */
     public static function enabledSectionKeys(): array
     {
-        return array_values(array_map(fn($s) => $s['key'], array_filter(self::sections(), fn($s) => $s['enabled'])));
+        return array_values(array_unique(array_column(array_filter(Builder::live('home')['sections'], fn($s) => !$s['hidden']), 'type')));
     }
 
     public static function defaultContent(): array

@@ -1,6 +1,6 @@
 # Going live — SHE IGNITES ACTIVE & CO
 
-A step-by-step checklist for putting the store on a live server. Tick these off in order.
+A step-by-step checklist for putting the store on a **new** live server. To update a store that is already running, use `node tools/release.mjs` as described in [README.md](README.md#release-to-the-live-site). Tick these off in order.
 **Admin → System status** shows most of these checks live.
 
 ## 1. Server
@@ -40,6 +40,8 @@ cd frontend; $env:VITE_BASE='/'; npm run build
 ```powershell
 php database/install.php
 ```
+
+> **Warning:** this deletes and rebuilds every store table. Never run it on a store that already has orders.
 
 This creates the tables and seed catalogue. Do **not** run `database/demo_data.php` on the live server.
 If you are moving an existing local database instead, use **Admin → System status → Download database backup** and import that file.

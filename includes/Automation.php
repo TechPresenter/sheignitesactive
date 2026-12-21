@@ -114,7 +114,7 @@ final class Automation
                     return $finish('skipped', 'Recipient unsubscribed from marketing email.');
                 }
                 $subject = self::render((string) $job['subject'], $vars, false);
-                $html = Mailer::layout($subject, self::render((string) $job['body_html'], $vars, true) . ($marketing ? Mailer::unsubscribeFooter($to) : ''));
+                $html = Mailer::layout($subject, self::render((string) $job['body_html'], $vars, true) . ($marketing ? Mailer::unsubscribeFooter($to) : ''), (string) $job['key']);
                 Mailer::queue($to, $subject, $html, $vars['name_raw'] ?: null, 'automation:' . $job['key'], ['job' => (int) $job['id']]);
                 dbq('UPDATE automations SET sent_count = sent_count + 1 WHERE id = ?', [$job['automation_id']]);
                 return $finish('done', 'Email queued to ' . $to);
@@ -224,6 +224,8 @@ final class Automation
             . ((float) $o['discount'] > 0 ? '<tr><td style="padding:4px 0;color:#6b5f5a">Discount' . ($o['coupon_code'] ? ' (' . e($o['coupon_code']) . ')' : '') . '</td><td align="right">-' . money($o['discount']) . '</td></tr>' : '')
             . '<tr><td style="padding:4px 0;color:#6b5f5a">Shipping</td><td align="right">' . ((float) $o['shipping_fee'] > 0 ? money($o['shipping_fee']) : 'Free') . '</td></tr>'
             . ((float) $o['cod_fee'] > 0 ? '<tr><td style="padding:4px 0;color:#6b5f5a">COD fee</td><td align="right">' . money($o['cod_fee']) . '</td></tr>' : '')
+            . ((float) ($o['express_fee'] ?? 0) > 0 ? '<tr><td style="padding:4px 0;color:#6b5f5a">Express delivery</td><td align="right">' . money($o['express_fee']) . '</td></tr>' : '')
+            . ((float) ($o['handling_fee'] ?? 0) > 0 ? '<tr><td style="padding:4px 0;color:#6b5f5a">Special handling</td><td align="right">' . money($o['handling_fee']) . '</td></tr>' : '')
             . '<tr><td style="padding:10px 0;font-weight:700;font-size:16px">Total</td><td align="right" style="font-weight:700;font-size:16px">' . money($o['total']) . '</td></tr>'
             . '<tr><td colspan="2" style="font-size:12px;color:#9b8b85">Includes GST ' . money($o['tax']) . ' · ' . ($o['payment_method'] === 'cod' ? 'Cash on delivery' : 'Paid online') . '</td></tr></table>'
             . '<p style="margin:14px 0 4px;font-weight:600">Delivering to</p><p style="margin:0;color:#6b5f5a">' . e($o['name']) . '<br>' . e($o['address1']) . ($o['address2'] ? '<br>' . e($o['address2']) : '')

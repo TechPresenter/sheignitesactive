@@ -9,6 +9,9 @@ const HTML_LANG = { en: 'en-IN', hi: 'hi-IN' }
 const KEY = 'si_lang'
 
 function readInitial() {
+  // the designer's preview chooses its own language without changing the visitor's choice
+  const own = typeof window !== 'undefined' && window.parent !== window ? new URLSearchParams(window.location.search) : null
+  if (own && own.has('si_edit') && LANGS.includes(own.get('lang'))) return own.get('lang')
   try {
     const saved = localStorage.getItem(KEY)
     if (LANGS.includes(saved)) return saved

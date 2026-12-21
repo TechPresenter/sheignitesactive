@@ -28,6 +28,12 @@ function home_settings(): array
     return array_merge($s, Storefront::publicFlags());
 }
 
+/** Published page designs. index.php normally prints them into the page; this answers the development server. */
+function home_layout(): array
+{
+    return Builder::boot();
+}
+
 function home_index(): array
 {
     $now = date('Y-m-d H:i:s');
@@ -122,7 +128,7 @@ function home_index(): array
 /** Shop by Reels block: design plus the first reels, only while the section is switched on. */
 function home_reels(): ?array
 {
-    if (!in_array('reels', Storefront::enabledSectionKeys(), true)) {
+    if (empty($_GET['all']) && !Builder::uses('reels')) {
         return null;
     }
     require_once __DIR__ . '/reels.php';
@@ -133,7 +139,7 @@ function home_reels(): ?array
 /** Phone slider: products that slide through a phone frame, with an optional banner above or below. */
 function home_showcase(?array $banner): ?array
 {
-    if (!in_array('showcase', Storefront::enabledSectionKeys(), true)) {
+    if (empty($_GET['all']) && !Builder::uses('showcase')) {
         return null;
     }
     $d = Design::showcase();

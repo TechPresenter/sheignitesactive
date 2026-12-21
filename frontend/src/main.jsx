@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import App from './App'
 import './index.css'
 import { getLang, loadLang } from './i18n'
+import { designReady } from './builder/store'
 
 // A tab left open across a deploy asks for route chunks that no longer exist. Reload once to pick
 // up the new build; the sessionStorage flag stops a reload loop if the chunk is really gone.
@@ -21,7 +22,7 @@ window.addEventListener('unhandledrejection', (e) => { if (e.reason && CHUNK_ERR
 window.addEventListener('error', (e) => { if (CHUNK_ERROR.test(String(e.message || ''))) reloadOnce() })
 
 // a Hindi session waits for its dictionary so the first paint is already in Hindi
-loadLang(getLang()).then(() => {
+Promise.all([loadLang(getLang()), designReady]).then(() => {
   createRoot(document.getElementById('root')).render(
     <StrictMode>
       <App />

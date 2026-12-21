@@ -4,22 +4,27 @@ import Icon from '../components/Icon'
 import Logo from '../components/Logo'
 import LangToggle from '../i18n/LangToggle'
 import ThemeToggle from '../theme/ThemeToggle'
+import Block, { useFonts } from '../builder/Block'
+import { pageCss } from '../builder/css'
+import { Go, rows, v } from '../builder/lib'
+import { EDIT, useDoc } from '../builder/store'
 import { Collapse, Reveal, Spinner } from '../components/ui'
 import { api } from '../lib/api'
-import { isEmail, money } from '../lib/format'
+import { isEmail } from '../lib/format'
 import { useStore } from '../context/StoreContext'
 import { useToast } from '../context/ToastContext'
 import { t } from '../i18n'
 import { tx } from '../i18n/rich'
 
 /* ------------------------------------------------------- newsletter card */
-function NewsletterCard({ coupon }) {
+function NewsletterCard({ coupon, c }) {
   const { error } = useToast()
   const [email, setEmail] = useState('')
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState('')
   const submit = async (e) => {
     e.preventDefault()
+    if (EDIT) return
     if (!isEmail(email)) { error(t('Enter a valid email address.')); return }
     setBusy(true)
     try {
@@ -33,8 +38,8 @@ function NewsletterCard({ coupon }) {
     }
   }
   const firstOrder = coupon && /first order/i.test(coupon.description || '')
-  const heading = coupon ? (firstOrder && coupon.type === 'percent' && Number(coupon.value) > 0 ? t('Get {0}% off your first order', { 0: Number(coupon.value) }) : firstOrder ? t('Get {0}', { 0: coupon.description }) : coupon.description || coupon.title || t('A welcome offer for you')) : t('Join the list for new drops and offers')
-  const line = coupon ? t('Use code {0} at checkout. Subscribe for new drops and members-only offers.', { 0: coupon.code }) : t('Be first to know about launches, restocks and members-only offers.')
+  const heading = v(c, 'title') || (coupon ? (firstOrder && coupon.type === 'percent' && Number(coupon.value) > 0 ? t('Get {0}% off your first order', { 0: Number(coupon.value) }) : firstOrder ? t('Get {0}', { 0: coupon.description }) : coupon.description || coupon.title || t('A welcome offer for you')) : t('Join the list for new drops and offers'))
+  const line = v(c, 'text') || (coupon ? t('Use code {0} at checkout. Subscribe for new drops and members-only offers.', { 0: coupon.code }) : t('Be first to know about launches, restocks and members-only offers.'))
   return (
     <div className="relative isolate overflow-hidden rounded-[1.25rem] bg-gradient-to-r from-brand via-brand to-warm px-5 py-6 text-white shadow-lift md:px-9 md:py-7">
       <span className="pointer-events-none absolute -right-14 -top-20 -z-10 h-56 w-56 rounded-full border-[26px] border-white/10" aria-hidden="true" />
@@ -52,7 +57,7 @@ function NewsletterCard({ coupon }) {
         ) : (
           <form onSubmit={submit} className="on-light flex h-[3.25rem] min-w-0 items-center rounded-full bg-white pl-5 pr-1.5 shadow-soft">
             <label htmlFor="footer-email" className="sr-only">{t('Email address')}</label>
-            <input id="footer-email" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('Enter your email address')} className="h-full min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted" />
+            <input id="footer-email" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={v(c, 'placeholder') || t('Enter your email address')} className="h-full min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted" />
             <button type="submit" disabled={busy} aria-label={t('Subscribe')} title={t('Subscribe')} className="group flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#1c1c1e] text-sm font-bold text-white transition-colors duration-200 hover:bg-[#3f414d] disabled:opacity-60 sm:w-auto sm:px-5">{busy ? <Spinner className="h-4 w-4" /> : <><span className="hidden sm:inline">{t('Subscribe')}</span><Icon name="send" className="h-[1.1rem] w-[1.1rem] sm:hidden" strokeWidth={2} /><Icon name="arrow-right" className="nudge hidden h-4 w-4 sm:block" strokeWidth={2} /></>}</button>
           </form>
         )}
@@ -74,7 +79,7 @@ function LinkColumn({ title, links, twoCols = false, className = '' }) {
   const [open, setOpen] = useState(false)
   const list = (
     <ul className={twoCols ? 'grid grid-cols-2 gap-x-5 gap-y-2.5' : 'space-y-2.5'}>
-      {links.map(([to, label, accent]) => <li key={to + label} className="min-w-0"><Link to={to} className={`foot-link ${accent ? 'is-accent' : ''}`}>{label}</Link></li>)}
+      {links.map(([to, label, accent]) => <li key={to + label} className="min-w-0"><Go to={to} className={`foot-link ${accent ? 'is-accent' : ''}`}>{label}</Go></li>)}
     </ul>
   )
   return (
@@ -97,61 +102,42 @@ function ContactLine({ icon, children }) {
 
 /* ---------------------------------------------------------------- footer */
 export default function NkFooter() {
-  const { settings, categories, pages, home, get, feature, codEnabled, contact } = useStore()
+  const { settings, categories, pages, home, get, contact } = useStore()
+  const doc = useDoc('footer')
+  useFonts(doc.settings)
   // Same contact values as the header strip, drawer and contact page; icons render only when set
   const { phone, email, address, maps, hours, waLink, socials, demoTitle } = contact
   const coupons = (home.data && Array.isArray(home.data.coupons) && home.data.coupons) || []
   const year = new Date().getFullYear()
-  const newsletter = feature('newsletter')
-
-  const badges = [
-    ['truck', t('Free shipping'), t('Prepaid orders above {0}', { 0: money(settings.free_shipping_min || 1999) })],
-    ['refresh', t('Easy returns'), t('{0}-day exchange', { 0: get('return_window_days') || 7 })],
-    ['lock', t('Secure payments'), t('UPI, cards, net banking')],
-    codEnabled && ['cash', t('Cash on delivery'), t('Pay at your door')],
-    ['shield', t('GST invoice'), t('On every order')],
-  ].filter(Boolean)
-
-  // Policy pages are split: order-related ones sit under "Customer care", the rest under "Policies"
-  const care = (p) => /shipping|delivery|return|refund|cancel/i.test(p.slug)
-  const page = (match, label) => { const p = pages.find((x) => x.slug.includes(match)); return p ? ['/pages/' + p.slug, label] : null }
-  const shopLinks = [...categories.map((c) => ['/shop/' + c.slug, c.name]), ['/shop?new=1', t('New arrivals'), true], ['/shop?sale=1', t('Offers'), true]]
-  const companyLinks = [['/about', t('About us')], ['/contact', t('Contact us')], ['/blog', t('Blog')], ['/faqs', t('FAQs')], ['/reels', t('Reels')], ['/size-guide', t('Size guide')], ['/sitemap', t('Sitemap')]]
-  const careLinks = [['/track', t('Track order')], ['/account', t('My account')], ['/account/orders', t('My orders')], ['/wishlist', t('Wishlist')], page('shipping', t('Shipping & delivery')), page('return', t('Returns & refund')), page('cancellation', t('Cancellation'))].filter(Boolean)
-  const policyLinks = pages.filter((p) => !care(p)).map((p) => ['/pages/' + p.slug, p.title])
-  const marks = ['UPI', 'VISA', t('Mastercard'), 'RuPay', t('Net Banking'), ...(codEnabled ? ['COD'] : [])]
   const strong = 'font-semibold text-white transition-colors hover:text-white hover:underline'
+  const columnLinks = (col) => [
+    ...(col.source === 'categories' ? categories.map((c) => ['/shop/' + c.slug, c.name]) : col.source === 'policies' ? pages.map((p) => ['/pages/' + p.slug, p.title]) : []),
+    ...rows(col, 'links').filter((x) => x.label).map((x) => [x.link, v(x, 'label'), col.source === 'categories']),
+  ]
 
-  return (
-    <footer className="mt-12 pb-14 lg:pb-0">
-      {/* 1. Trust strip */}
+  const part = {
+    f_trust: (c) => (
       <div className="border-y border-line bg-surface">
-        <ul className={`container-x grid grid-cols-2 gap-y-5 py-5 md:grid-cols-3 lg:divide-x lg:divide-line lg:py-6 ${badges.length === 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
-          {badges.map(([icon, title, text]) => (
-            <li key={title} className="group flex items-center gap-3 pr-2 lg:justify-center lg:px-4">
-              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-tint text-brand transition-colors duration-200 group-hover:bg-brand group-hover:text-white"><Icon name={icon} className="h-5 w-5" /></span>
-              <p className="min-w-0 text-[0.78rem] leading-snug text-muted"><strong className="block text-sm font-bold text-ink">{title}</strong>{text}</p>
+        <ul className={`container-x grid grid-cols-2 gap-y-5 py-5 md:grid-cols-3 lg:divide-x lg:divide-line lg:grid-cols-[repeat(var(--n),minmax(0,1fr))] lg:py-6`} style={{ '--n': rows(c, 'items').length || 1 }}>
+          {rows(c, 'items').map((x, i) => (
+            <li key={i} className="group flex items-center gap-3 pr-2 lg:justify-center lg:px-4">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-tint text-brand transition-colors duration-200 group-hover:bg-brand group-hover:text-white"><Icon name={x.icon || 'check'} className="h-5 w-5" /></span>
+              <p className="min-w-0 text-[0.78rem] leading-snug text-muted"><strong className="block text-sm font-bold text-ink">{v(x, 'title')}</strong>{v(x, 'text')}</p>
             </li>
           ))}
         </ul>
       </div>
-
-      {/* 2. Newsletter call-out overlapping the dark footer */}
-      {newsletter && <div className="container-x relative z-10 mt-9"><Reveal><NewsletterCard coupon={coupons[0]} /></Reveal></div>}
-
-      {/* 3. Main footer (always dark, in both themes) */}
-      <div className={`relative isolate overflow-hidden bg-[#141416] text-white ${newsletter ? '-mt-10' : 'mt-9'}`}>
-        <span className="pointer-events-none absolute -left-40 -top-40 -z-10 h-[30rem] w-[30rem] rounded-full opacity-25 blur-3xl" style={{ background: 'radial-gradient(circle, var(--color-brand) 0%, transparent 70%)' }} aria-hidden="true" />
-
-        <div className={`container-x relative ${newsletter ? 'pt-[6.5rem] md:pt-[7rem]' : 'pt-12 md:pt-14'}`}>
-          {/* brand + contact */}
+    ),
+    f_news: (c) => <div className="container-x relative z-10 pt-9"><Reveal><NewsletterCard coupon={coupons[0]} c={c} /></Reveal></div>,
+    f_brand: (c) => (
+      <div className="container-x">
           <Reveal stagger className="grid grid-cols-1 gap-x-10 gap-y-8 pb-9 lg:grid-cols-[1fr_1.35fr]">
             <div className="flex flex-col items-center text-center md:items-start md:text-left">
               <Logo size="footer" light />
-              <p className="mt-5 max-w-sm text-sm leading-relaxed text-[#b9bcc4]">{t('Performance activewear for women who move on their own terms. Soft, squat-proof and designed in New Delhi.')}</p>
-              {socials.length > 0 && (
+              <p className="mt-5 max-w-sm text-sm leading-relaxed text-[#b9bcc4]">{v(c, 'text')}</p>
+              {c.socials !== false && socials.length > 0 && (
                 <div className="mt-6">
-                  <p className="text-xs font-bold uppercase tracking-[0.16em] text-white">{t('Follow us')}</p>
+                  <p className="text-xs font-bold uppercase tracking-[0.16em] text-white">{v(c, 'follow')}</p>
                   <div className="mt-3 flex justify-center gap-2.5 md:justify-start">
                     {socials.map(([name, url, label]) => (
                       <a key={name} href={url} target="_blank" rel="noopener noreferrer" aria-label={label} title={demoTitle || label} className="grid h-10 w-10 place-items-center rounded-full border border-white/25 text-white transition-all duration-200 hover:-translate-y-0.5 hover:border-brand hover:bg-brand"><Icon name={name} className="h-[1.1rem] w-[1.1rem]" /></a>
@@ -161,7 +147,7 @@ export default function NkFooter() {
               )}
             </div>
             <div>
-              <Title>{t('Contact us')}</Title>
+              <Title>{v(c, 'contact')}</Title>
               <ul className="mt-5 grid grid-cols-1 gap-x-8 gap-y-3.5 sm:grid-cols-2">
                 {address && <ContactLine icon="pin"><span title={demoTitle}>{address}</span>{maps && <a href={maps} target="_blank" rel="noopener noreferrer" className={`group mt-1 flex w-fit items-center gap-1 ${strong}`}>{t('View on Google Maps')}<span className="nudge" aria-hidden="true">→</span></a>}</ContactLine>}
                 {!address && maps && <ContactLine icon="pin"><a href={maps} target="_blank" rel="noopener noreferrer" className={strong}>{t('View on Google Maps →')}</a></ContactLine>}
@@ -172,52 +158,68 @@ export default function NkFooter() {
               </ul>
             </div>
           </Reveal>
-
-          {/* link groups */}
-          <Reveal stagger className="grid grid-cols-1 gap-x-8 border-t border-white/10 pb-10 md:grid-cols-2 md:gap-y-9 md:pt-9 lg:grid-cols-[1.55fr_1fr_1.15fr_1fr]">
-            <LinkColumn title={t('Shop by category')} links={shopLinks} twoCols />
-            <LinkColumn title={t('Company')} links={companyLinks} />
-            <LinkColumn title={t('Customer care')} links={careLinks} />
-            <LinkColumn title={t('Policies')} links={policyLinks} />
-          </Reveal>
-
-          {/* preferences + compact social row */}
+      </div>
+    ),
+    f_links: (c) => (
+      <div className="container-x">
+        <Reveal stagger className="grid grid-cols-1 gap-x-8 border-t border-white/10 pb-10 md:grid-cols-2 md:gap-y-9 md:pt-9 lg:grid-cols-[var(--cols)]" style={{ '--cols': rows(c, 'columns').map((x) => (x.source === 'categories' ? '1.55fr' : '1fr')).join(' ') || '1fr' }}>
+          {rows(c, 'columns').map((col, i) => <LinkColumn key={i} title={v(col, 'title')} links={columnLinks(col)} twoCols={col.source === 'categories'} />)}
+        </Reveal>
+      </div>
+    ),
+    f_prefs: (c) => (
+      <div className="container-x">
           <div className="flex flex-col items-center gap-4 border-t border-white/10 py-5 md:flex-row md:justify-between">
             <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3" role="group" aria-label={t('Preferences')}>
               <span className="hidden text-xs font-bold uppercase tracking-[0.16em] text-white lg:inline">{t('Preferences')}</span>
               <span className="flex items-center gap-2 text-xs font-semibold text-[#b9bcc4]">{t('Theme')}<ThemeToggle /></span>
               <span className="flex items-center gap-2 text-xs font-semibold text-[#b9bcc4]">{t('Language')}<LangToggle /></span>
             </div>
-            {socials.length > 0 && (
+            {c.socials !== false && socials.length > 0 && (
               <ul className="flex items-center gap-1" aria-label={t('Social links')}>
                 {socials.map(([name, url, label]) => <li key={name}><a href={url} target="_blank" rel="noopener noreferrer" aria-label={label} title={demoTitle || label} className="grid h-8 w-8 place-items-center rounded-full text-[#b9bcc4] transition-colors duration-200 hover:bg-white/10 hover:text-white"><Icon name={name} className="h-4 w-4" /></a></li>)}
               </ul>
             )}
           </div>
-        </div>
-
-        {/* 4. Big wordmark rising out of the bottom bar */}
+      </div>
+    ),
+    f_mark: (c) => (
         <div className="foot-mark" aria-hidden="true">
-          <span className="foot-mark-tag">{get('store_tagline') || 'Move. Ignite. Become.'}</span>
-          <span className="foot-mark-word" data-text="SHE IGNITES">SHE IGNITES</span>
+          <span className="foot-mark-tag">{v(c, 'tag')}</span>
+          <span className="foot-mark-word" data-text={c.word}>{c.word}</span>
         </div>
-
-        {/* 5. Bottom bar */}
+    ),
+    f_bottom: (c) => (
         <div className="relative border-t border-white/10 bg-black/35">
           <div className="container-x flex flex-col items-center gap-4 py-5 text-center lg:flex-row lg:justify-between lg:text-left">
             <div>
-              <p className="text-xs text-[#c9ccd3]">{tx('© {0} {1}. All rights reserved.', { 0: year, 1: settings.store_name || t('SHE IGNITES ACTIVE & CO') })}</p>
-              {(get('legal_name') || get('gstin')) && <p className="mt-0.5 text-[0.7rem] text-[#9a9da6]">{get('legal_name')}{get('legal_name') && get('gstin') ? ' · ' : ''}{get('gstin') ? t('GSTIN {0}', { 0: get('gstin') }) : ''}</p>}
+              <p className="text-xs text-[#c9ccd3]">{v(c, 'copy') || tx('© {0} {1}. All rights reserved.', { 0: year, 1: settings.store_name || t('SHE IGNITES ACTIVE & CO') })}</p>
+              {c.legal !== false && (get('legal_name') || get('gstin')) && <p className="mt-0.5 text-[0.7rem] text-[#9a9da6]">{get('legal_name')}{get('legal_name') && get('gstin') ? ' · ' : ''}{get('gstin') ? t('GSTIN {0}', { 0: get('gstin') }) : ''}</p>}
             </div>
             <div className="flex flex-col items-center gap-2 sm:flex-row sm:gap-3">
-              <p className="flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-[#c9ccd3]"><Icon name="lock" className="h-3.5 w-3.5" />{t('100% secure payments')}</p>
+              <p className="flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-[#c9ccd3]"><Icon name="lock" className="h-3.5 w-3.5" />{v(c, 'secure')}</p>
               <ul className="flex flex-wrap justify-center gap-1.5" aria-label={t('Accepted payment methods')}>
-                {marks.map((m) => <li key={m} className="rounded-md bg-white px-2 py-1 text-[0.62rem] font-extrabold tracking-wide text-[#1c1c1e]">{m}</li>)}
+                {rows(c, 'marks').map((m, i) => <li key={i} className="rounded-md bg-white px-2 py-1 text-[0.62rem] font-extrabold tracking-wide text-[#1c1c1e]">{t(m.text)}</li>)}
               </ul>
             </div>
-            <p className="text-[0.7rem] text-[#9a9da6]">{t('Website by')} <a href="https://appsgain.in" target="_blank" rel="noopener" className="font-semibold text-[#c9ccd3] transition-colors hover:text-white hover:underline">Appsgain Technologies Private Limited</a></p>
+            <p className="bx-keep text-[0.7rem] text-[#9a9da6]">{t('Website by')} <a href="https://appsgain.in" target="_blank" rel="noopener" className="font-semibold text-[#c9ccd3] transition-colors hover:text-white hover:underline">Appsgain Technologies Private Limited</a></p>
           </div>
         </div>
+    ),
+  }
+  const draw = (s) => <Block key={s.id} s={s}>{part[s.type](s.content || {})}</Block>
+  const shown = doc.sections.filter((s) => !s.hidden && part[s.type])
+  const light = shown.filter((s) => s.type === 'f_trust' || s.type === 'f_news')
+  const card = light.length > 0 && light[light.length - 1].type === 'f_news' // its lower half lies over the dark part
+
+  return (
+    <footer id="footer" className="mt-12 pb-14 lg:pb-0">
+      <style>{pageCss(doc.settings, 'footer[id]')}</style>
+      {light.map(draw)}
+      {/* Main footer (always dark, in both themes) */}
+      <div className={`bx-bg relative isolate overflow-hidden bg-[#141416] text-white ${card ? '-mt-10 pt-[6.5rem] md:pt-[7rem]' : 'mt-9 pt-12 md:pt-14'}`}>
+        <span className="pointer-events-none absolute -left-40 -top-40 -z-10 h-[30rem] w-[30rem] rounded-full opacity-25 blur-3xl" style={{ background: 'radial-gradient(circle, var(--color-brand) 0%, transparent 70%)' }} aria-hidden="true" />
+        {shown.filter((s) => !light.includes(s)).map(draw)}
       </div>
     </footer>
   )

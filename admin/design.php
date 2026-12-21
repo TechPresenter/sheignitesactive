@@ -78,7 +78,7 @@ if (is_post()) {
         redirect('design.php?tab=banner&shelf=' . $shelf);
     } elseif ($action === 'showcase') {
         Settings::set('showcase_design', json_encode(Design::cleanShowcase((array) ($_POST['sc'] ?? [])), JSON_UNESCAPED_UNICODE));
-        Settings::set('home_sections', json_encode(array_map(fn($s) => ['key' => $s['key'], 'enabled' => $s['key'] === 'showcase' ? (bool) post('showcase_on') : $s['enabled']], Storefront::sections())));
+        Storefront::setSection('showcase', (bool) post('showcase_on'));
         audit('showcase_design_updated', 'settings');
         flash('Phone slider saved.');
     } elseif ($action === 'showcase_reset') {
@@ -112,7 +112,7 @@ $chk = fn(string $name, string $label, bool $on) => '<label class="check" style=
 
 layout_start('Product design', 'design.php', [
     'subtitle' => 'Design the product grid, the product card and the add-to-cart button, and edit the size guide.',
-    'actions' => '<a class="btn" target="_blank" href="' . e($base) . 'shop">' . icon('external', 16) . ' Open shop page</a>',
+    'actions' => '<a class="btn" href="builder.php?page=product">' . icon('brush', 16) . ' Design the product page</a> <a class="btn" target="_blank" href="' . e($base) . 'shop">' . icon('external', 16) . ' Open shop page</a>',
 ]);
 echo tabs($tabsList, $tab);
 

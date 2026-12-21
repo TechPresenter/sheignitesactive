@@ -66,7 +66,7 @@ if (is_post()) {
             redirect('newsletter.php?tab=compose');
         }
         if ($action === 'send_test') {
-            Mailer::queue($me['email'], '[Test] ' . nl_render($subject, $me['name']), Mailer::layout($subject, nl_render($body, $me['name'])), $me['name'], 'campaign:test');
+            Mailer::queue($me['email'], '[Test] ' . nl_render($subject, $me['name']), Mailer::layout($subject, nl_render($body, $me['name']), 'campaign'), $me['name'], 'campaign:test');
             flash('Test queued to ' . e($me['email']) . '. It is delivered on the next queue run' . (cfg('mail.enabled') ? '.' : ' once SMTP is switched on.'));
             redirect('newsletter.php?tab=compose');
         }
@@ -86,7 +86,7 @@ if (is_post()) {
                 continue;
             }
             $seen[$email] = true;
-            Mailer::queue($email, nl_render($subject, $r['name']), Mailer::layout($subject, nl_render($body, $r['name']) . Mailer::unsubscribeFooter($email)), $r['name'] ?: null, 'campaign:' . $campaignId, ['campaign' => $campaignId]);
+            Mailer::queue($email, nl_render($subject, $r['name']), Mailer::layout($subject, nl_render($body, $r['name']) . Mailer::unsubscribeFooter($email), 'campaign'), $r['name'] ?: null, 'campaign:' . $campaignId, ['campaign' => $campaignId]);
         }
         db_update('campaigns', ['recipients' => count($seen)], 'id = ?', [$campaignId]);
         audit('campaign_queued', 'campaign', $campaignId, ['recipients' => count($seen), 'audience' => $audience]);
@@ -151,7 +151,7 @@ if ($tab === 'subscribers'):
 <?php elseif ($tab === 'compose'):
     $draft = $_SESSION['nl_draft'] ?? ['subject' => '', 'audience' => 'subscribers', 'body_html' => "<h2 style=\"margin:0 0 8px\">Hi {{first_name}},</h2>\n<p>Write your message here.</p>\n<p><a href=\"{{shop_url}}\" style=\"background:#ca2329;color:#ffffff;text-decoration:none;padding:13px 26px;border-radius:999px;display:inline-block;font-weight:600\">Shop now</a></p>"];
     $counts = ['subscribers' => $subTotal, 'customers' => (int) db_val('SELECT COUNT(*) FROM customers WHERE active = 1'), 'buyers' => (int) db_val("SELECT COUNT(DISTINCT email) FROM orders WHERE status NOT IN ('cancelled')")];
-    $shell = Mailer::layout('Preview', '<!--NL_BODY-->');
+    $shell = Mailer::layout('Preview', '<!--NL_BODY-->', 'campaign');
 ?>
 <?php if (!cfg('mail.enabled')): ?><div class="note warn mb">SMTP is switched off, so campaigns are held in the queue and not delivered. Connect your mail server in <a href="integrations.php?tab=email">Integrations → Email</a>.</div><?php endif; ?>
 <div class="grid g2">

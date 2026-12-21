@@ -52,10 +52,16 @@ require_once __DIR__ . '/Security.php';
 require_once __DIR__ . '/ChatBot.php';
 require_once __DIR__ . '/Storefront.php';
 require_once __DIR__ . '/Design.php';
+require_once __DIR__ . '/Builder.php';
+require_once __DIR__ . '/MailDesign.php';
 require_once __DIR__ . '/Reels.php';
+require_once __DIR__ . '/Traffic.php';
 require_once __DIR__ . '/Countries.php';
 require_once __DIR__ . '/Automation.php';
 require_once __DIR__ . '/Orders.php';
+require_once __DIR__ . '/Returns.php';
+require_once __DIR__ . '/Refunds.php';
+require_once __DIR__ . '/Upgrade.php';
 require_once __DIR__ . '/Worker.php';
 
 /** Read a dotted config key. */

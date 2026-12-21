@@ -62,7 +62,7 @@ export default function ProductCard({ product: p, eager = false, className = '' 
             <span className="grid h-full w-full place-items-center text-muted"><Icon name="bag" className="h-10 w-10" strokeWidth={1} /></span>
           )}
           <span className="pointer-events-none absolute left-2 top-2 flex flex-col items-start gap-1">
-            {show.discount_badge && p.discount_pct > 0 && <span className="pcard-badge">{tx('{0}% off', { 0: p.discount_pct })}</span>}
+            {show.discount_badge && p.discount_pct > 0 && <span data-part="sale_badge" className="pcard-badge sale-tag">{tx('{0}% off', { 0: p.discount_pct })}</span>}
             {p.new_arrival && <span className="rounded-full bg-night px-2 py-0.5 text-[0.66rem] font-bold text-white">{t('New')}</span>}
             {p.best_seller && !p.new_arrival && <span className="rounded-full bg-surface px-2 py-0.5 text-[0.66rem] font-bold text-ink ring-1 ring-line">{t('Bestseller')}</span>}
           </span>

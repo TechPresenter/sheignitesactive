@@ -3,6 +3,8 @@ import Icon from '../components/Icon'
 import SizeChart, { useSizeGuide } from '../components/SizeChart'
 import { PageHeader, PillButton, Reveal } from '../components/ui'
 import { useTitle } from '../lib/hooks'
+import PageBlocks from '../builder/PageBlocks'
+import { v } from '../builder/lib'
 import { t } from '../i18n'
 
 /** Simple line figure with the three tape positions marked. */
@@ -35,11 +37,11 @@ export default function SizeGuide() {
   // the admin can supply its own tips; otherwise the built-in ones show
   const tips = guide.tips.length ? guide.tips.map((text) => ['', text]) : FIT_TIPS
   return (
-    <div className="pb-6">
-      <PageHeader crumbs={[{ to: '/', label: t('Home') }, { label: t('Size guide') }]} title={t('Size guide')} text={t('Three measurements and two minutes are all you need to find the size that stays put.')} />
-      <div className="container-x mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[20rem_1fr] lg:gap-8">
-        <Reveal className="rounded-2xl bg-surface p-5 ring-1 ring-line md:p-6">
-          <h2 className="text-lg font-bold">{t('How to measure')}</h2>
+    <PageBlocks page="size" native={{
+      size_head: (c) => <PageHeader crumbs={[{ to: '/', label: t('Home') }, { label: t('Size guide') }]} title={v(c, 'title')} text={v(c, 'text')} />,
+      size_main: (c) => <div className="container-x grid pb-6 pt-6 grid-cols-1 gap-6 lg:grid-cols-[20rem_1fr] lg:gap-8">
+        <Reveal className="bx-card rounded-2xl bg-surface p-5 ring-1 ring-line md:p-6">
+          <h2 className="text-lg font-bold">{v(c, 'measure')}</h2>
           <div className="mt-4 rounded-xl bg-tile py-5"><Figure /></div>
           <ol className="mt-5 space-y-3.5">
             {guide.how_to.map(({ title, text }, i) => (
@@ -52,14 +54,14 @@ export default function SizeGuide() {
         </Reveal>
 
         <div className="min-w-0 space-y-6">
-          <Reveal className="rounded-2xl bg-surface p-5 ring-1 ring-line md:p-6">
-            <h2 className="text-lg font-bold">{t('Size chart')}</h2>
+          <Reveal className="bx-card rounded-2xl bg-surface p-5 ring-1 ring-line md:p-6">
+            <h2 className="text-lg font-bold">{v(c, 'chart')}</h2>
             <p className="mb-4 mt-1 text-sm text-muted">{t('Body measurements for sizes XS to XL. Switch between inches and centimetres.')}</p>
             <SizeChart intro={false} />
           </Reveal>
 
-          <Reveal className="rounded-2xl bg-surface p-5 ring-1 ring-line md:p-6">
-            <h2 className="text-lg font-bold">{t('Fit tips')}</h2>
+          <Reveal className="bx-card rounded-2xl bg-surface p-5 ring-1 ring-line md:p-6">
+            <h2 className="text-lg font-bold">{v(c, 'tips')}</h2>
             <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
               {tips.map(([title, text]) => (
                 <li key={title + text} className="flex gap-3 rounded-xl bg-tile p-4">
@@ -70,7 +72,7 @@ export default function SizeGuide() {
             </ul>
           </Reveal>
 
-          <Reveal>
+          {c.article !== false && <Reveal>
             <div className="flex flex-col items-start justify-between gap-4 rounded-2xl bg-brand-tint p-5 md:flex-row md:items-center md:p-6">
               <div>
                 <p className="text-base font-bold text-ink">{t('Want a step-by-step walkthrough?')}</p>
@@ -81,9 +83,9 @@ export default function SizeGuide() {
                 <PillButton to="/shop">{t('Shop all products')}</PillButton>
               </div>
             </div>
-          </Reveal>
+          </Reveal>}
         </div>
-      </div>
-    </div>
+      </div>,
+    }} />
   )
 }

@@ -4,6 +4,8 @@ import Layout from './components/Layout'
 import { ErrorBoundary } from './components/ui'
 import { BASE } from './lib/api'
 import { retryImport } from './lib/hooks'
+import { isStudio } from './lib/storeStyle'
+import { Framed } from './builder/PageBlocks'
 import { StoreProvider } from './context/StoreContext'
 import { ToastProvider } from './context/ToastContext'
 import { AuthProvider } from './context/AuthContext'
@@ -12,7 +14,7 @@ import { CartProvider } from './context/CartContext'
 import { LanguageProvider } from './i18n/LanguageProvider'
 
 // Route-level code splitting
-const Home = lazy(retryImport(() => import('./nykaa/NkHome')))
+const Home = lazy(retryImport(() => (isStudio ? import('./studio/StudioHome') : import('./nykaa/NkHome'))))
 const Shop = lazy(retryImport(() => import('./pages/Shop')))
 const Product = lazy(retryImport(() => import('./pages/Product')))
 const Cart = lazy(retryImport(() => import('./pages/Cart')))
@@ -48,23 +50,23 @@ export default function App() {
                     <Route path="shop" element={<Shop />} />
                     <Route path="shop/:category" element={<Shop />} />
                     <Route path="product/:slug" element={<Product />} />
-                    <Route path="cart" element={<Cart />} />
-                    <Route path="checkout" element={<Checkout />} />
-                    <Route path="order/:orderNo" element={<Order />} />
+                    <Route path="cart" element={<Framed page="cart"><Cart /></Framed>} />
+                    <Route path="checkout" element={<Framed page="checkout"><Checkout /></Framed>} />
+                    <Route path="order/:orderNo" element={<Framed page="order"><Order /></Framed>} />
                     <Route path="track" element={<Track />} />
-                    <Route path="account" element={<Account />} />
-                    <Route path="account/:view" element={<Account />} />
-                    <Route path="wishlist" element={<Wishlist />} />
+                    <Route path="account" element={<Framed page="account"><Account /></Framed>} />
+                    <Route path="account/:view" element={<Framed page="account"><Account /></Framed>} />
+                    <Route path="wishlist" element={<Framed page="wishlist"><Wishlist /></Framed>} />
                     <Route path="about" element={<About />} />
                     <Route path="contact" element={<Contact />} />
-                    <Route path="pages/:slug" element={<Policy />} />
+                    <Route path="pages/:slug" element={<Framed page="policy"><Policy /></Framed>} />
                     <Route path="blog" element={<Blog />} />
-                    <Route path="blog/:slug" element={<BlogPost />} />
+                    <Route path="blog/:slug" element={<Framed page="post"><BlogPost /></Framed>} />
                     <Route path="faqs" element={<Faqs />} />
                     <Route path="size-guide" element={<SizeGuide />} />
-                    <Route path="reels" element={<Reels />} />
-                    <Route path="sitemap" element={<Sitemap />} />
-                    <Route path="*" element={<NotFound />} />
+                    <Route path="reels" element={<Framed page="reels"><Reels /></Framed>} />
+                    <Route path="sitemap" element={<Framed page="sitemap"><Sitemap /></Framed>} />
+                    <Route path="*" element={<Framed page="notfound"><NotFound /></Framed>} />
                   </Route>
                 </Routes>
               </CartProvider>

@@ -7,6 +7,8 @@ import { formatDate, isEmail, money } from '../lib/format'
 import { useAsync, useDebounced, useTitle } from '../lib/hooks'
 import { useStore } from '../context/StoreContext'
 import { useToast } from '../context/ToastContext'
+import PageBlocks from '../builder/PageBlocks'
+import { v } from '../builder/lib'
 import { t } from '../i18n'
 import { tx } from '../i18n/rich'
 
@@ -204,25 +206,24 @@ export default function Blog() {
   const pillCls = (on) => `shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition-all duration-300 ${on ? 'bg-brand text-white shadow-soft' : 'bg-surface text-ink-soft ring-1 ring-line hover:text-brand'}`
 
   return (
-    <div className="pb-6">
-      {/* Hero band */}
-      <header className="journal-hero border-b border-line">
+    <PageBlocks page="blog" native={{
+      blog_hero: (c) => <header className="journal-hero border-b border-line">
         <div className="container-x py-9 text-center md:py-14">
-          <p className="text-xs font-bold uppercase tracking-[0.22em] text-brand">{t('The journal')}</p>
-          <h1 className="mx-auto mt-3 max-w-3xl text-[1.9rem] font-extrabold leading-[1.1] tracking-tight text-ink md:text-[3rem]">{t('Stories on fit, fabric and movement')}</h1>
-          <p className="mx-auto mt-3 max-w-xl text-sm text-ink-soft md:text-base">{t('Fit guides, fabric care and ideas for every kind of workout, written by the SHE IGNITES team.')}</p>
-          <form role="search" onSubmit={(e) => { e.preventDefault(); go({ q: search.trim(), page: '' }) }} className="mx-auto mt-6 flex h-13 max-w-xl items-center gap-3 rounded-full bg-surface pl-5 pr-2 shadow-soft ring-1 ring-line transition-shadow focus-within:ring-2 focus-within:ring-brand">
+          <p className="text-xs font-bold uppercase tracking-[0.22em] text-brand">{v(c, 'eyebrow')}</p>
+          <h1 className="mx-auto mt-3 max-w-3xl text-[1.9rem] font-extrabold leading-[1.1] tracking-tight text-ink md:text-[3rem]">{v(c, 'title')}</h1>
+          <p className="mx-auto mt-3 max-w-xl text-sm text-ink-soft md:text-base">{v(c, 'text')}</p>
+          {c.search !== false && <form role="search" onSubmit={(e) => { e.preventDefault(); go({ q: search.trim(), page: '' }) }} className="mx-auto mt-6 flex h-13 max-w-xl items-center gap-3 rounded-full bg-surface pl-5 pr-2 shadow-soft ring-1 ring-line transition-shadow focus-within:ring-2 focus-within:ring-brand">
             <Icon name="search" className="h-5 w-5 shrink-0 text-muted" />
             <label htmlFor="journal-search" className="sr-only">{t('Search the journal')}</label>
             <input id="journal-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('Search the journal')} autoComplete="off" enterKeyHint="search" className="h-full min-w-0 flex-1 bg-transparent text-[0.95rem] text-ink outline-none placeholder:text-muted" />
             {search && <button type="button" onClick={() => setSearch('')} aria-label={t('Clear search')} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted hover:bg-tile hover:text-ink"><Icon name="x" className="h-4 w-4" /></button>}
-          </form>
+          </form>}
         </div>
-      </header>
+      </header>,
 
-      <div className="container-x">
+      blog_list: (c) => <div className="container-x pb-6">
         {/* Featured */}
-        {showFeatured && !loading && featured.length > 0 && (
+        {c.featured !== false && showFeatured && !loading && featured.length > 0 && (
           <Reveal as="section" aria-label={t('Featured stories')} className={`mt-8 grid grid-cols-1 gap-5 ${featured.length > 1 ? 'lg:grid-cols-[1.55fr_1fr]' : ''}`}>
             <LeadCard post={featured[0]} />
             {featured.length > 1 && <div className={`grid grid-cols-1 gap-5 ${featured.length > 2 ? 'sm:grid-cols-2 lg:grid-cols-1 lg:grid-rows-2' : ''}`}>{featured.slice(1).map((p) => <SideCard key={p.slug} post={p} />)}</div>}
@@ -251,7 +252,7 @@ export default function Blog() {
         )}
 
         {/* Grid + side rail */}
-        <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_18.75rem]">
+        <div className={`mt-6 grid grid-cols-1 gap-8 ${c.side === false ? '' : 'lg:grid-cols-[minmax(0,1fr)_18.75rem]'}`}>
           <div className="min-w-0">
             {loading ? <GridSkeleton /> : error || posts.length === 0 ? (
               <EmptyState icon={error ? 'spark' : 'search'} title={error ? t('The journal is taking a short break') : filtered ? t('No stories match that') : t('No stories here yet')} text={error ? t('Please try again in a little while.') : filtered ? t('Try another word or clear the filters to see everything.') : t('New stories are on their way. Meanwhile, explore the collection.')}>
@@ -261,14 +262,14 @@ export default function Blog() {
             ) : (
               <>
                 <Reveal stagger className="grid grid-cols-1 gap-x-5 gap-y-6 sm:grid-cols-2 xl:grid-cols-3">
-                  {grid.map((p) => <PostCard key={p.id || p.slug} post={p} />)}
+                  {(c.featured === false && showFeatured ? posts : grid).map((p) => <PostCard key={p.id || p.slug} post={p} />)}
                 </Reveal>
                 <Pagination page={page} pages={pages} onPage={(n) => go({ page: n > 1 ? String(n) : '' })} />
               </>
             )}
           </div>
 
-          <aside className="grid grid-cols-1 content-start gap-5 sm:grid-cols-2 lg:sticky lg:top-24 lg:grid-cols-1 lg:self-start" aria-label={t('More from the journal')}>
+          {c.side !== false && <aside className="grid grid-cols-1 content-start gap-5 sm:grid-cols-2 lg:sticky lg:top-24 lg:grid-cols-1 lg:self-start" aria-label={t('More from the journal')}>
             {popular.length > 0 && (
               <div className="rounded-2xl bg-surface p-5 ring-1 ring-line">
                 <h2 className="text-base font-bold">{t('Popular reads')}</h2>
@@ -279,9 +280,9 @@ export default function Blog() {
             )}
             <MiniNewsletter />
             <ShopTheEdit products={best} />
-          </aside>
+          </aside>}
         </div>
-      </div>
-    </div>
+      </div>,
+    }} />
   )
 }

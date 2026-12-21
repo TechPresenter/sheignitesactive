@@ -12,6 +12,8 @@ export default defineConfig({
     outDir: '../dist',
     emptyOutDir: true,
     chunkSizeWarningLimit: 700,
+    // the storefront, and the admin's visual designer (opened through admin/builder.php)
+    rollupOptions: { input: { index: 'index.html', designer: 'designer.html' } },
   },
   server: {
     port: 5173,

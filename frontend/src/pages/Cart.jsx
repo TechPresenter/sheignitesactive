@@ -85,6 +85,8 @@ export function Totals({ quote, fallbackSubtotal = 0, showCod = false }) {
       {Number(q.discount) > 0 && <div className={`${row} text-ok`}><dt>{tx('Coupon discount{0}', { 0: q.coupon ? ` (${q.coupon.code})` : '' })}</dt><dd className="font-semibold">−{money(q.discount)}</dd></div>}
       <div className={row}><dt className="text-ink-soft">{t('Shipping')}</dt><dd className="font-semibold text-ink">{Number(q.shipping_fee) > 0 ? money(q.shipping_fee) : <span className="text-ok">{t('Free')}</span>}</dd></div>
       {showCod && Number(q.cod_fee) > 0 && <div className={row}><dt className="text-ink-soft">{t('Cash on delivery fee')}</dt><dd className="font-semibold text-ink">{money(q.cod_fee)}</dd></div>}
+      {Number(q.express_fee) > 0 && <div className={row}><dt className="text-ink-soft">{t('Express delivery')}</dt><dd className="font-semibold text-ink">{money(q.express_fee)}</dd></div>}
+      {Number(q.handling_fee) > 0 && <div className={row}><dt className="text-ink-soft">{t('Special handling')}</dt><dd className="font-semibold text-ink">{money(q.handling_fee)}</dd></div>}
       <div className="flex items-baseline justify-between border-t border-line pt-3"><dt className="text-base font-bold text-ink">{t('You pay')}</dt><dd className="text-xl font-bold text-ink">{money(q.total)}</dd></div>
       <p className="text-xs text-muted">{tx('Includes GST of {0}', { 0: money(q.tax) })}</p>
     </dl>

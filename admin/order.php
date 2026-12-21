@@ -49,15 +49,23 @@ if (is_post()) {
                 if (in_array($o['status'], ['delivered', 'cancelled'], true)) {
                     throw new RuntimeException('This order can no longer be cancelled.');
                 }
+                $srNote = '';
                 if ($o['sr_order_id'] && Shiprocket::enabled()) {
-                    Shiprocket::cancel($o);
+                    try {
+                        Shiprocket::cancel($o);
+                    } catch (Throwable $e) {
+                        $srNote = ' The courier booking was not cancelled (' . e($e->getMessage()) . '). Cancel it in Shiprocket as well.';
+                    }
                 }
                 Orders::cancel($o, (string) post('reason') ?: 'Cancelled by store', 'store');
-                flash('Order cancelled and stock restored.' . ($o['payment_status'] === 'paid' ? ' Remember to refund the payment.' : ''));
+                flash('Order cancelled and stock restored.' . ($o['payment_status'] === 'paid' ? ' The customer has paid, so a refund is now waiting in <a href="refunds.php">Refunds</a>.' : '') . $srNote, $srNote !== '' ? 'warn' : 'success');
                 break;
             case 'return':
                 if (!in_array($o['status'], ['shipped', 'delivered'], true)) {
                     throw new RuntimeException('Only shipped or delivered orders can be marked returned.');
+                }
+                if (Upgrade::ready() && Returns::openCount((int) $o['id']) > 0) {
+                    throw new RuntimeException('This order has an open return request. Finish it in Returns, so stock and refunds are counted once.');
                 }
                 db_update('orders', ['status' => 'returned', 'updated_at' => now()], 'id = ?', [$o['id']]);
                 if (post('restock')) {
@@ -66,14 +74,13 @@ if (is_post()) {
                 flash('Order marked returned' . (post('restock') ? ' and stock added back.' : '.'));
                 break;
             case 'refund':
-                $amount = round((float) post('amount'), 2);
-                if ($amount <= 0 || $amount > (float) $o['total']) {
-                    throw new RuntimeException('Enter a refund amount between ₹1 and the order total.');
+                if (!can('refunds')) {
+                    throw new RuntimeException('You do not have access to refunds.');
                 }
-                db_update('orders', ['payment_status' => 'refunded', 'refund_amount' => $amount, 'refunded_at' => now(), 'updated_at' => now()], 'id = ?', [$o['id']]);
-                db_insert('payment_transactions', ['order_id' => $o['id'], 'gateway' => (string) ($o['payment_gateway'] ?: 'manual'), 'event' => 'refund_recorded', 'status' => 'refunded', 'gateway_ref' => (string) post('reference') ?: null, 'amount' => $amount, 'raw' => json_encode(['by' => $me['email'], 'note' => (string) post('note')]), 'created_at' => now()]);
-                flash('Refund of ' . money($amount) . ' recorded. Issue the refund itself from your ' . e(ucfirst((string) ($o['payment_gateway'] ?: 'payment'))) . ' dashboard.');
-                break;
+                $rid = Refunds::open((int) $o['id'], (float) post('amount'), 'other', null, (string) post('note'));
+                audit('refund_opened', 'refund', (string) Refunds::find($rid)['refund_no'], ['order' => $o['order_no'], 'amount' => (float) post('amount')]);
+                flash('Refund opened. Send the money and record it here.');
+                redirect('refunds.php?id=' . $rid);
             case 'note':
                 db_update('orders', ['admin_note' => (string) post('admin_note'), 'updated_at' => now()], 'id = ?', [$o['id']]);
                 flash('Note saved.');
@@ -90,7 +97,7 @@ if (is_post()) {
                 flash('Order pushed to Shiprocket.');
                 break;
             case 'sr_awb':
-                [$awb, $courier] = Shiprocket::assignAwb($o);
+                [$awb, $courier] = Shiprocket::assignAwb($o, max(0, (int) post('courier_id')));
                 flash('AWB ' . e($awb) . ' assigned with ' . e($courier) . '.');
                 break;
             case 'sr_pickup':
@@ -133,6 +140,17 @@ $customerOrders = (int) db_val('SELECT COUNT(*) FROM orders WHERE email = ?', [$
 $customerSpend = (float) db_val("SELECT COALESCE(SUM(total),0) FROM orders WHERE email = ? AND payment_status IN ('paid','cod') AND status NOT IN ('cancelled','returned')", [$o['email']]);
 $base = rtrim((string) cfg('app.base_path', '/'), '/') . '/';
 $sr = Shiprocket::enabled();
+$refunds = Upgrade::ready() ? db_all('SELECT r.*, c.id AS cn_id, c.note_no FROM refunds r LEFT JOIN credit_notes c ON c.refund_id = r.id WHERE r.order_id = ? ORDER BY r.id DESC', [$o['id']]) : [];
+$returns = Upgrade::ready() ? db_all('SELECT return_no, type, status, created_at FROM return_requests WHERE order_id = ? ORDER BY id DESC', [$o['id']]) : [];
+$left = Upgrade::ready() ? Refunds::outstanding($o) : 0.0;
+$couriers = [];
+if ($sr && get('rates') === '1' && $o['sr_shipment_id'] && !$o['tracking_no']) {
+    try {
+        $couriers = Shiprocket::rates((string) $o['pincode'], Shiprocket::weight($items), $o['payment_method'] === 'cod');
+    } catch (Throwable $e) {
+        $couriers = null;
+    }
+}
 
 $steps = [
     ['Placed', $o['created_at'], true],
@@ -172,6 +190,8 @@ layout_start('Order ' . $o['order_no'], 'orders.php', [
           <?php if ((float) $o['discount'] > 0): ?><dt>Discount <?= $o['coupon_code'] ? '(' . e($o['coupon_code']) . ')' : '' ?></dt><dd>-<?= money($o['discount']) ?></dd><?php endif; ?>
           <dt>Shipping</dt><dd><?= (float) $o['shipping_fee'] > 0 ? money($o['shipping_fee']) : 'Free' ?></dd>
           <?php if ((float) $o['cod_fee'] > 0): ?><dt>COD fee</dt><dd><?= money($o['cod_fee']) ?></dd><?php endif; ?>
+          <?php if ((float) ($o['express_fee'] ?? 0) > 0): ?><dt>Express delivery</dt><dd><?= money($o['express_fee']) ?></dd><?php endif; ?>
+          <?php if ((float) ($o['handling_fee'] ?? 0) > 0): ?><dt>Special handling</dt><dd><?= money($o['handling_fee']) ?></dd><?php endif; ?>
           <dt>GST included</dt><dd><?= money($o['tax']) ?></dd>
           <dt style="font-weight:700;color:var(--ink);font-size:16px">Total</dt><dd style="font-weight:700;font-size:16px"><?= money($o['total']) ?></dd>
           <?php if ($o['refund_amount']): ?><dt>Refunded</dt><dd style="color:var(--red)">-<?= money($o['refund_amount']) ?></dd><?php endif; ?>
@@ -202,7 +222,8 @@ layout_start('Order ' . $o['order_no'], 'orders.php', [
               <?php if (!$o['sr_shipment_id']): ?>
                 <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="sr_push"><button class="btn btn-dark btn-sm">1 · Push order</button></form>
               <?php else: ?>
-                <?php if (!$o['tracking_no']): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="sr_awb"><button class="btn btn-dark btn-sm">2 · Assign courier &amp; AWB</button></form><?php endif; ?>
+                <?php if (!$o['tracking_no']): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="sr_awb"><button class="btn btn-dark btn-sm">2 · Assign courier &amp; AWB</button></form>
+                <?php if (!$couriers): ?><a class="btn btn-sm" href="<?= e($self) ?>&amp;rates=1">Compare courier rates</a><?php endif; ?><?php endif; ?>
                 <?php if ($o['tracking_no']): ?>
                   <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="sr_pickup"><button class="btn btn-sm">3 · Request pickup</button></form>
                   <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="sr_label"><button class="btn btn-sm"><?= icon('print', 14) ?> Shipping label</button></form>
@@ -211,6 +232,12 @@ layout_start('Order ' . $o['order_no'], 'orders.php', [
               <?php endif; ?>
               <?php if ($o['label_url']): ?><a class="btn btn-sm" target="_blank" rel="noopener" href="<?= e($o['label_url']) ?>">Open last label</a><?php endif; ?>
             </div>
+            <?php if ($couriers): ?>
+              <form method="post" class="row" style="margin-top:10px"><?= csrf_field() ?><input type="hidden" name="action" value="sr_awb">
+                <select name="courier_id" aria-label="Courier" style="max-width:420px"><?php foreach ($couriers as $c): ?><option value="<?= (int) $c['id'] ?>"><?= e($c['name']) ?> · <?= money($c['rate']) ?><?= $c['days'] !== '' ? ' · ' . e($c['days']) . ' days' : '' ?></option><?php endforeach; ?></select>
+                <button class="btn btn-dark btn-sm">Assign this courier</button>
+              </form>
+            <?php elseif (get('rates') === '1' && !$o['tracking_no']): ?><p style="margin:10px 0 0">Shiprocket returned no courier rates for PIN <?= e($o['pincode']) ?>. Check the connection in Integrations.</p><?php endif; ?>
           </div>
         <?php endif; ?>
 
@@ -233,6 +260,7 @@ layout_start('Order ' . $o['order_no'], 'orders.php', [
     <div class="grid g2">
       <div class="card">
         <div class="card-head"><h3>Cancel or return</h3></div>
+        <?php foreach ($returns as $r): ?><p style="margin:0 0 8px"><a href="returns.php?no=<?= e($r['return_no']) ?>"><b><?= e($r['return_no']) ?></b></a> <?= e(ucfirst($r['type'])) ?> · <?= e(Returns::STATUSES[$r['status']]) ?> · <?= dt($r['created_at'], 'd M Y') ?></p><?php endforeach; ?>
         <?php if (!in_array($o['status'], ['delivered', 'cancelled', 'returned'], true)): ?>
           <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="cancel">
             <?= field('reason', 'Reason', '', ['placeholder' => 'Customer request, out of stock…']) ?>
@@ -249,18 +277,19 @@ layout_start('Order ' . $o['order_no'], 'orders.php', [
       </div>
       <div class="card">
         <div class="card-head"><h3>Refund</h3></div>
-        <?php if ($o['payment_status'] === 'paid'): ?>
+        <?php foreach ($refunds as $r): ?>
+          <p style="margin:0 0 8px"><a href="refunds.php?id=<?= (int) $r['id'] ?>"><b><?= e($r['refund_no']) ?></b></a> <?= money($r['amount']) ?> <?= status_badge($r['status']) ?><?php if ($r['cn_id']): ?><br><a target="_blank" href="refunds.php?credit=<?= (int) $r['cn_id'] ?>">Credit note <?= e($r['note_no']) ?></a><?php endif; ?></p>
+        <?php endforeach; ?>
+        <?php if ($left > 0 && can('refunds')): ?>
           <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="refund">
             <div class="form-grid">
-              <?= field('amount', 'Amount', (string) $o['total'], ['type' => 'number', 'prefix' => '₹', 'attrs' => ['step' => '0.01', 'min' => '1', 'max' => (string) $o['total']]]) ?>
-              <?= field('reference', 'Refund reference', '', ['placeholder' => 'Gateway refund id']) ?>
+              <?= field('amount', 'Amount', (string) $left, ['type' => 'number', 'prefix' => '₹', 'attrs' => ['step' => '0.01', 'min' => '0.01', 'max' => (string) $left]]) ?>
+              <?= field('note', 'Reason', '', ['placeholder' => 'Goodwill, price correction…']) ?>
             </div>
-            <button class="btn mt" data-confirm="Record this refund? Issue the money back from the gateway dashboard as well.">Record refund</button>
-            <small class="help">This records the refund for your books and reports. The money is sent from the payment gateway dashboard.</small>
+            <button class="btn mt">Open a refund</button>
+            <small class="help">This does not send money. It adds the refund to the Refunds list, where you pay it and record the reference. For items coming back, use the customer's return request instead.</small>
           </form>
-        <?php elseif ($o['payment_status'] === 'refunded'): ?>
-          <p>Refunded <b><?= money((float) $o['refund_amount']) ?></b> on <?= dt($o['refunded_at']) ?>.</p>
-        <?php else: ?><p class="muted">Nothing to refund — this order is <?= e($o['payment_status']) ?>.</p><?php endif; ?>
+        <?php elseif (!$refunds): ?><p class="muted">Nothing to refund: this order is <?= e($o['payment_status']) ?>.</p><?php endif; ?>
       </div>
     </div>
 

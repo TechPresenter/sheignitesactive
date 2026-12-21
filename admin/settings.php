@@ -45,6 +45,8 @@ if (is_post()) {
         Settings::set('default_hsn', preg_replace('/\D/', '', (string) post('default_hsn')));
         $prefix = mb_substr(preg_replace('/[^A-Za-z0-9\/\-_]/', '', (string) post('invoice_prefix')), 0, 20);
         Settings::set('invoice_prefix', $prefix !== '' ? $prefix : 'SI/');
+        $cn = mb_substr(preg_replace('/[^A-Za-z0-9\/\-_]/', '', (string) post('credit_note_prefix')), 0, 11);
+        Settings::set('credit_note_prefix', $cn !== '' ? $cn : 'CN/');
         audit('settings_updated', 'settings', 'tax');
         flash('Tax and invoice settings saved.');
         redirect('settings.php?tab=tax');
@@ -62,6 +64,7 @@ if (is_post()) {
         Settings::set('return_window_days', (string) max(0, min(60, (int) post('return_window_days'))));
         Settings::set('processing_days', mb_substr((string) post('processing_days'), 0, 12) ?: '1–2');
         Settings::set('delivery_days', mb_substr((string) post('delivery_days'), 0, 12) ?: '3–7');
+        Settings::set('refund_days', mb_substr((string) post('refund_days'), 0, 12) ?: '5–7');
         Settings::set('low_stock_threshold', (string) max(0, min(500, (int) post('low_stock_threshold'))));
         audit('settings_updated', 'settings', 'orders');
         flash('Order settings saved.');
@@ -108,11 +111,13 @@ if ($tab === 'store'):
     $threshold = Settings::float('gst_slab_threshold', 1000);
     $seq = (int) Settings::get('invoice_seq', 0);
     $prefix = (string) Settings::get('invoice_prefix', 'SI/');
+    $cnPrefix = (string) Settings::get('credit_note_prefix', 'CN/');
+    $cnSeq = (int) Settings::get('credit_note_seq', 0);
     $rates = db_all('SELECT gst_rate, COUNT(*) AS n FROM products GROUP BY gst_rate ORDER BY gst_rate');
     $mismatch = (int) db_val('SELECT COUNT(*) FROM products WHERE gst_rate <> IF(price <= ?, ?, ?)', [$threshold, $low, $high]);
     $noHsn = (int) db_val("SELECT COUNT(*) FROM products WHERE hsn IS NULL OR hsn = ''");
 ?>
-<div class="note warn mb"><b>Confirm with your accountant.</b> HSN codes and GST rates here are starting values, not tax advice. Have them verified for each product, including inter-state sales, before the store goes live.</div>
+<div class="note warn mb"><b>Confirm with your accountant.</b> The GSTIN, HSN codes and GST rates here are starting values, not tax advice, and have not been verified. Have them checked for each product, including inter-state sales, shipping charges and credit notes, before you rely on these invoices.</div>
 <div class="grid g-3-2">
   <form method="post" class="card">
     <?= csrf_field() ?><input type="hidden" name="action" value="tax">
@@ -129,6 +134,8 @@ if ($tab === 'store'):
     <div class="form-grid">
       <?= field('invoice_prefix', 'Invoice prefix', $prefix, ['attrs' => ['class' => 'mono', 'maxlength' => 20], 'help' => 'Usually includes the financial year, for example <code>SI/26-27/</code>. Update it every 1 April.']) ?>
       <?= field('invoice_seq_ro', 'Last number issued', str_pad((string) $seq, 5, '0', STR_PAD_LEFT), ['attrs' => ['disabled' => 'disabled', 'class' => 'mono'], 'help' => 'Read-only so the series stays continuous. Next invoice: <code>' . e($prefix . str_pad((string) ($seq + 1), 5, '0', STR_PAD_LEFT)) . '</code>']) ?>
+      <?= field('credit_note_prefix', 'Credit note prefix', $cnPrefix, ['attrs' => ['class' => 'mono', 'maxlength' => 11], 'help' => 'Credit notes have their own series. Update it every 1 April too.']) ?>
+      <?= field('credit_note_seq_ro', 'Last credit note issued', str_pad((string) $cnSeq, 5, '0', STR_PAD_LEFT), ['attrs' => ['disabled' => 'disabled', 'class' => 'mono'], 'help' => 'Issued when a refund on an invoiced order is recorded. Next: <code>' . e($cnPrefix . str_pad((string) ($cnSeq + 1), 5, '0', STR_PAD_LEFT)) . '</code>']) ?>
     </div>
     <div class="form-actions"><button class="btn btn-primary">Save tax settings</button></div>
   </form>
@@ -166,7 +173,8 @@ if ($tab === 'store'):
   <div class="form-grid c3">
     <?= field('processing_days', 'Processing time', Settings::get('processing_days', '1–2'), ['suffix' => 'business days', 'help' => 'From order to dispatch, for example 1–2.']) ?>
     <?= field('delivery_days', 'Delivery estimate', Settings::get('delivery_days', '3–7'), ['suffix' => 'business days', 'help' => 'After dispatch. An estimate, not a guarantee.']) ?>
-    <?= field('return_window_days', 'Return / exchange window', Settings::get('return_window_days', '7'), ['type' => 'number', 'suffix' => 'days', 'attrs' => ['min' => '0', 'max' => '60'], 'help' => 'Counted from the delivery date.']) ?>
+    <?= field('return_window_days', 'Return / exchange window', Settings::get('return_window_days', '7'), ['type' => 'number', 'suffix' => 'days', 'attrs' => ['min' => '0', 'max' => '60'], 'help' => 'Counted from the delivery date. Customers can request a return online until the end of the last day.']) ?>
+    <?= field('refund_days', 'Refund started within', Settings::get('refund_days', '5–7'), ['suffix' => 'business days', 'help' => 'After the returned item is received and checked.']) ?>
   </div>
   <div class="card-head mt"><div><h3>Inventory alerts</h3><p>Controls the low-stock badge in the menu and on the dashboard.</p></div></div>
   <div class="form-grid c3">

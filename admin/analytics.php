@@ -50,7 +50,7 @@ for ($d = 1; $d <= 7; $d++) {
 $palette = ['#ca2329', '#182643', '#9fb3a0', '#e0a63c', '#b8a7d9', '#6b4f45', '#a9cbe8', '#5c4150', '#c98b8b'];
 
 layout_start('Analytics', 'analytics.php', [
-    'subtitle' => 'Sales performance from ' . dt($from, 'd M Y') . ' to ' . dt($to, 'd M Y') . ', compared with the ' . $days . ' days before.',
+    'subtitle' => 'Sales performance from ' . dt($from, 'd M Y') . ' to ' . dt($to, 'd M Y') . ', compared with the ' . ($days === 1 ? 'day' : $days . ' days') . ' before.',
     'actions' => range_picker($from, $to),
 ]);
 ?>

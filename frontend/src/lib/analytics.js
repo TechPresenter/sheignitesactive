@@ -3,6 +3,8 @@
  * when those scripts are on the page, straight to Google Analytics, the Meta Pixel and Microsoft Clarity.
  * Nothing here loads a script: Admin → SEO → Tracking decides which ones are on, and the cookie choice is respected there.
  */
+import { visitEvent } from './traffic'
+
 const CURRENCY = 'INR'
 const META = { view_item: 'ViewContent', add_to_cart: 'AddToCart', begin_checkout: 'InitiateCheckout', purchase: 'Purchase', search: 'Search', sign_up: 'CompleteRegistration' }
 
@@ -24,6 +26,7 @@ export function item(p, extra = {}) {
 const sum = (items) => Math.round(items.reduce((s, i) => s + i.price * i.quantity, 0) * 100) / 100
 
 export function track(event, params = {}) {
+  visitEvent(event, params)
   try {
     const w = window
     w.dataLayer = w.dataLayer || []
@@ -57,7 +60,7 @@ export function purchase(order) {
   const items = (order.items || []).map((i) => item(i))
   track('purchase', {
     transaction_id: order.order_no, currency: CURRENCY, value: Number(order.total) || 0, tax: Number(order.tax) || 0,
-    shipping: (Number(order.shipping_fee) || 0) + (Number(order.cod_fee) || 0), ...(order.coupon_code ? { coupon: order.coupon_code } : {}),
+    shipping: (Number(order.shipping_fee) || 0) + (Number(order.cod_fee) || 0) + (Number(order.express_fee) || 0) + (Number(order.handling_fee) || 0), ...(order.coupon_code ? { coupon: order.coupon_code } : {}),
     payment_type: order.payment_method === 'cod' ? 'cod' : (order.payment_gateway || 'online'), items,
   })
 }

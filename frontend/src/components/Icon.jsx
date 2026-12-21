@@ -92,4 +92,7 @@ export default function Icon({ name, className = 'h-5 w-5', fill = false, stroke
   )
 }
 
+/** Every icon name, for the designer's icon picker. */
+export const ICONS = Object.keys(P)
+
 export const CATEGORY_ICONS = ['bra', 'tee', 'leggings', 'shorts', 'skirt', 'dress', 'jumpsuit', 'jacket', 'set']

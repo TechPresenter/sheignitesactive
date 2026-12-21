@@ -4,6 +4,8 @@ import { Collapse, EmptyState, PageHeader, PageLoader, PillButton, Reveal } from
 import { api } from '../lib/api'
 import { useAsync, useTitle } from '../lib/hooks'
 import { useStore } from '../context/StoreContext'
+import PageBlocks from '../builder/PageBlocks'
+import { v } from '../builder/lib'
 import { t } from '../i18n'
 
 function Question({ item, open, onToggle }) {
@@ -39,14 +41,14 @@ export default function Faqs() {
   const idOf = (g, it, i) => it.id || `${g.category}-${i}`
 
   return (
-    <div className="pb-6">
-      <PageHeader crumbs={[{ to: '/', label: t('Home') }, { label: t('FAQs') }]} title={t('Frequently asked questions')} text={t('Quick answers about orders, delivery, sizing, returns and payments.')} />
-      <div className="container-x mt-5 max-w-[58rem]">
-        <label className="flex h-13 items-center gap-3 rounded-full bg-tile px-5 transition-shadow focus-within:shadow-[0_0_0_2px_var(--color-brand)]">
+    <PageBlocks page="faqs" native={{
+      faqs_head: (c) => <PageHeader crumbs={[{ to: '/', label: t('Home') }, { label: t('FAQs') }]} title={v(c, 'title')} text={v(c, 'text')} />,
+      faqs_list: (c) => <div className="container-x max-w-[58rem] pt-5">
+        {c.search !== false && <label className="flex h-13 items-center gap-3 rounded-full bg-tile px-5 transition-shadow focus-within:shadow-[0_0_0_2px_var(--color-brand)]">
           <Icon name="search" className="h-5 w-5 shrink-0 text-ink-soft" />
           <span className="sr-only">{t('Search questions')}</span>
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Search questions')} autoComplete="off" className="h-full w-full min-w-0 bg-transparent text-[0.95rem] text-ink outline-none placeholder:text-muted" />
-        </label>
+        </label>}
         {groups.length > 1 && (
           <div className="no-scrollbar -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
             <button type="button" onClick={() => setCat('')} aria-pressed={!cat} className={`chip shrink-0 ${!cat ? '!border-brand !bg-brand !text-white' : ''}`}>{t('All topics')}</button>
@@ -75,19 +77,19 @@ export default function Faqs() {
           </div>
         )}
 
-        <Reveal className="mt-10">
-          <div className="rounded-2xl bg-soft px-5 py-7 text-center ring-1 ring-line md:px-10 md:py-9">
+      </div>,
+      faqs_help: (c) => <div className="container-x max-w-[58rem] pb-6 pt-10"><Reveal>
+          <div className="bx-card rounded-2xl bg-soft px-5 py-7 text-center ring-1 ring-line md:px-10 md:py-9">
             <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-surface text-brand ring-1 ring-line"><Icon name="chat" className="h-5 w-5" /></span>
-            <h2 className="mt-3 text-xl font-bold">{t('Still need help?')}</h2>
-            <p className="mx-auto mt-1 max-w-md text-sm text-muted">{t('Our team is happy to help with sizing, orders and anything else.')}</p>
+            <h2 className="mt-3 text-xl font-bold">{v(c, 'title')}</h2>
+            <p className="mx-auto mt-1 max-w-md text-sm text-muted">{v(c, 'text')}</p>
             <div className="mt-5 flex flex-wrap justify-center gap-3">
               <PillButton to="/contact">{t('Contact us')}</PillButton>
               {contact.waLink && <PillButton href={contact.waLink} target="_blank" rel="noopener noreferrer" variant="outline" icon="whatsapp">{t('WhatsApp us')}</PillButton>}
               {chatEnabled && <PillButton variant="outline" icon="spark" onClick={() => window.dispatchEvent(new Event('si:chat-open'))}>{t('Ask our assistant')}</PillButton>}
             </div>
           </div>
-        </Reveal>
-      </div>
-    </div>
+        </Reveal></div>,
+    }} />
   )
 }
